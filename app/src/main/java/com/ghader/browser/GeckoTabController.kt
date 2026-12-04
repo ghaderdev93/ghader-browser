@@ -196,6 +196,11 @@ internal class GeckoTabController(
         tabs.values.forEach { it.session.close() }
         tabs.clear()
         onActiveTabChanged?.invoke(null)
+        // Drop Activity/UI closures so a destroyed controller cannot retain its host.
+        onTabMetadataChanged = null
+        onActiveTabChanged = null
+        onTabLoadProgress = null
+        onTabLoadFinished = null
     }
 
     private fun attach(tab: Tab) {
