@@ -61,7 +61,7 @@ function createHarness() {
   };
 }
 
-test("starts blocked and never defaults to direct", async () => {
+test("extension starts with a loopback blocked-proxy policy", async () => {
   const h = createHarness();
   await new Promise(resolve => setImmediate(resolve));
   assert.deepEqual(JSON.parse(JSON.stringify(h.proxy())), [
@@ -71,7 +71,7 @@ test("starts blocked and never defaults to direct", async () => {
   assert.ok(h.privacyWrites.some(([key, value]) => key === "peer" && value === false));
 });
 
-test("valid SOCKS5 config uses remote DNS and no fallback", async () => {
+test("valid SOCKS5 config returns remote-DNS proxy policy with no listed failover", async () => {
   const h = createHarness();
   await new Promise(resolve => setImmediate(resolve));
   await h.send({
@@ -93,7 +93,7 @@ test("valid SOCKS5 config uses remote DNS and no fallback", async () => {
   assert.equal(h.posted.at(-1).accepted, true);
 });
 
-test("invalid credentials and native disconnect return to blocked mode", async () => {
+test("invalid profile and native disconnect restore the loopback blocked-proxy policy", async () => {
   const h = createHarness();
   await new Promise(resolve => setImmediate(resolve));
   await h.send({
@@ -107,7 +107,7 @@ test("invalid credentials and native disconnect return to blocked mode", async (
   assert.equal(h.proxy()[0].host, "127.0.0.1");
 });
 
-test("direct mode is only enabled by explicit native command", async () => {
+test("direct mode is only selected by an explicit native command", async () => {
   const h = createHarness();
   await new Promise(resolve => setImmediate(resolve));
   await h.send({ type: "configure", mode: "direct" });
