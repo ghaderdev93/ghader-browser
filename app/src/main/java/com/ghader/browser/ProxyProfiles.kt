@@ -86,7 +86,12 @@ internal object ProxyProfiles {
 
     fun disconnect(context: Context, callback: (String?) -> Unit) {
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE)) {
-            callback("ميزة Proxy Override غير مدعومة")
+            // No WebView override can be active on this device; still let the user
+            // explicitly clear the saved fail-closed requirement and recover browsing.
+            activeRelay?.close()
+            activeRelay = null
+            preferences(context).edit().remove(ACTIVE_KEY).putBoolean("proxy_required", false).apply()
+            callback(null)
             return
         }
         try {
