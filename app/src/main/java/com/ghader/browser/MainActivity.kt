@@ -49,6 +49,11 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         WebView.setWebContentsDebuggingEnabled(false)
         CookieManager.getInstance().setAcceptCookie(true)
+        // Remove legacy plaintext browsing metadata left by earlier prototype builds.
+        getSharedPreferences("ghader_browser", MODE_PRIVATE).edit()
+            .remove("history")
+            .remove("bookmarks")
+            .apply()
         buildInterface()
         addTab(HOME)
     }
