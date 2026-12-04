@@ -155,6 +155,7 @@ internal class GeckoTabController(
 
     fun selectTab(id: Long): Boolean {
         check(!destroyed) { "GeckoTabController has been destroyed" }
+        if (!networkAllowed()) return false
         val tab = tabs[id] ?: return false
         attach(tab)
         return true
@@ -173,18 +174,21 @@ internal class GeckoTabController(
     }
 
     fun goBack(): Boolean {
+        if (!networkAllowed()) return false
         val tab = activeTab ?: return false
         tab.session.goBack()
         return true
     }
 
     fun goForward(): Boolean {
+        if (!networkAllowed()) return false
         val tab = activeTab ?: return false
         tab.session.goForward()
         return true
     }
 
     fun reload(): Boolean {
+        if (!networkAllowed()) return false
         val tab = activeTab ?: return false
         tab.session.reload()
         return true
@@ -223,7 +227,7 @@ internal class GeckoTabController(
         if (destroyed) return
         hostActive = active
         tabs.values.forEach { tab ->
-            runCatching { tab.session.setActive(hostActive && tab.id == activeId) }
+            runCatching { tab.session.setActive(hostActive && networkAllowed() && tab.id == activeId) }
         }
     }
 
