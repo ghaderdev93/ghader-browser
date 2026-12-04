@@ -6,7 +6,7 @@
   "browser_specific_settings": {
     "gecko": {
       "id": "ghader-proxy@ghader.local",
-      "strict_min_version": "91.1"
+      "strict_min_version": "91.1.0"
     }
   },
   "permissions": [
