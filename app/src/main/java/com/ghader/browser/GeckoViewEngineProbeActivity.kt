@@ -1,6 +1,7 @@
 package com.ghader.browser
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Intent
 import android.net.VpnService
 import android.os.Build
@@ -14,15 +15,12 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
 import org.mozilla.geckoview.GeckoRuntime
-import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.GeckoView
-import org.mozilla.geckoview.GeckoResult
-import org.mozilla.geckoview.AllowOrDeny
 
 /**
- * Isolated GeckoView probe using the app-scoped Android VPN as its only
- * SOCKS5 transport. No WebExtension proxy is installed: the VPN owns routing.
- * MainActivity remains the launcher until the complete engine migration passes.
+ * GeckoView multi-tab integration stage.
+ * The production launcher remains unchanged until browser features and VPN
+ * lifecycle have been migrated and accepted on a physical device.
  */
 class GeckoViewEngineProbeActivity : Activity() {
     companion object {
@@ -33,9 +31,10 @@ class GeckoViewEngineProbeActivity : Activity() {
 
     private val handler = Handler(Looper.getMainLooper())
     private var runtime: GeckoRuntime? = null
-    private var session: GeckoSession? = null
+    private var controller: GeckoTabController? = null
     private lateinit var address: EditText
     private lateinit var status: TextView
+    private lateinit var tabsLabel: TextView
     private var pendingMode: String? = null
     private var connectionReady = false
     private var waitStartedAt = 0L
@@ -44,10 +43,10 @@ class GeckoViewEngineProbeActivity : Activity() {
         super.onCreate(savedInstanceState)
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(20, 16, 20, 12)
+            setPadding(16, 12, 16, 10)
         }
         root.addView(TextView(this).apply {
-            text = "GHADER • GECKOVIEW VPN PROBE"
+            text = "GHADER • GECKOVIEW MULTI-TAB TEST"
             textSize = 16f
             gravity = Gravity.CENTER_VERTICAL
         })
@@ -57,35 +56,64 @@ class GeckoViewEngineProbeActivity : Activity() {
             imeOptions = EditorInfo.IME_ACTION_GO
             setText(HOME)
             setOnEditorActionListener { _, actionId, _ ->
-                if (actionId == EditorInfo.IME_ACTION_GO ||
-                    actionId == EditorInfo.IME_ACTION_DONE) {
+                if (actionId == EditorInfo.IME_ACTION_GO || actionId == EditorInfo.IME_ACTION_DONE) {
                     loadAddress()
                     true
                 } else false
             }
         }
         root.addView(address)
-        val actions = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        actions.addView(Button(this).apply {
-            text = "اتصال SOCKS5"
+        val network = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        network.addView(Button(this).apply {
+            text = "SOCKS5"
             setOnClickListener { requestProxyMode() }
         }, LinearLayout.LayoutParams(0, -2, 1f))
-        actions.addView(Button(this).apply {
-            text = "اتصال مباشر"
+        network.addView(Button(this).apply {
+            text = "مباشر"
             setOnClickListener { requestDirectMode() }
         }, LinearLayout.LayoutParams(0, -2, 1f))
-        actions.addView(Button(this).apply {
+        network.addView(Button(this).apply {
             text = "اذهب"
             setOnClickListener { loadAddress() }
         }, LinearLayout.LayoutParams(0, -2, 1f))
-        root.addView(actions)
+        root.addView(network)
+
+        val navigation = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        navigation.addView(Button(this).apply {
+            text = "رجوع"
+            setOnClickListener { if (!connectionReady) showBlocked() else controller?.goBack() }
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        navigation.addView(Button(this).apply {
+            text = "تقدم"
+            setOnClickListener { if (!connectionReady) showBlocked() else controller?.goForward() }
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        navigation.addView(Button(this).apply {
+            text = "تحديث"
+            setOnClickListener { if (!connectionReady) showBlocked() else controller?.reload() }
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        root.addView(navigation)
+
+        val tabActions = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        tabActions.addView(Button(this).apply {
+            text = "＋ تبويب"
+            setOnClickListener { createTab() }
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        tabActions.addView(Button(this).apply {
+            text = "التبويبات"
+            setOnClickListener { showTabs() }
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        tabActions.addView(Button(this).apply {
+            text = "إغلاق"
+            setOnClickListener { closeCurrentTab() }
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        root.addView(tabActions)
+
+        tabsLabel = TextView(this).apply { text = "التبويبات: 0" }
+        root.addView(tabsLabel)
         status = TextView(this).apply {
             text = "تهيئة GeckoView — لا يوجد اتصال قبل اختيار الوضع"
             textSize = 12f
-            setPadding(0, 12, 0, 12)
+            setPadding(0, 8, 0, 8)
         }
         root.addView(status)
         val view = GeckoView(this)
@@ -95,34 +123,72 @@ class GeckoViewEngineProbeActivity : Activity() {
         try {
             val engine = GeckoRuntime.create(this)
             runtime = engine
-            val browserSession = GeckoSession()
-            browserSession.navigationDelegate = object : GeckoSession.NavigationDelegate {
-                override fun onLoadRequest(
-                    session: GeckoSession,
-                    request: GeckoSession.NavigationDelegate.LoadRequest
-                ): GeckoResult<AllowOrDeny>? {
-                    return if (GeckoNavigationPolicy.isAllowed(request.uri)) null else GeckoResult.deny()
-                }
-
-                override fun onSubframeLoadRequest(
-                    session: GeckoSession,
-                    request: GeckoSession.NavigationDelegate.LoadRequest
-                ): GeckoResult<AllowOrDeny>? {
-                    return if (GeckoNavigationPolicy.isAllowed(request.uri)) null else GeckoResult.deny()
-                }
-
-                override fun onNewSession(
-                    session: GeckoSession,
-                    uri: String
-                ): GeckoResult<GeckoSession>? = GeckoResult.fromValue(null)
+            val tabs = GeckoTabController(engine, view)
+            controller = tabs
+            tabs.onActiveTabChanged = { tab ->
+                address.setText(tab?.url?.takeIf { it != "about:blank" } ?: HOME)
+                updateTabCount()
             }
-            browserSession.open(engine)
-            view.setSession(browserSession)
-            session = browserSession
-            status.text = "GeckoView جاهز؛ اختر SOCKS5 أو الاتصال المباشر"
+            tabs.onTabMetadataChanged = { tab ->
+                if (tabs.activeTab?.id == tab.id && tab.url != "about:blank") {
+                    address.setText(tab.url)
+                }
+                updateTabCount()
+            }
+            tabs.onTabLoadProgress = { _, progress ->
+                status.text = "GeckoView • تحميل $progress%"
+            }
+            tabs.onTabLoadFinished = { _, success ->
+                status.text = if (success) "تم تحميل الصفحة" else "انتهى التحميل مع خطأ"
+            }
+            tabs.createTab()
+            updateTabCount()
+            status.text = "GeckoView متعدد التبويبات جاهز؛ اختر وضع الاتصال"
         } catch (error: Exception) {
             status.text = "فشل تشغيل GeckoView: ${error.javaClass.simpleName}"
         }
+    }
+
+    private fun updateTabCount() {
+        val tabs = controller?.allTabs.orEmpty()
+        tabsLabel.text = "التبويبات: ${tabs.size}"
+    }
+
+    private fun showBlocked() {
+        status.text = "التصفح محجوب حتى تأكيد وضع الاتصال المختار"
+    }
+
+    private fun createTab() {
+        val tabs = controller ?: return
+        val tab = tabs.createTab()
+        updateTabCount()
+        if (connectionReady) tabs.navigate(HOME, tab.id)
+        else status.text = "تم إنشاء تبويب فارغ؛ اختر وضع الاتصال قبل التصفح"
+    }
+
+    private fun showTabs() {
+        val tabs = controller?.allTabs.orEmpty()
+        if (tabs.isEmpty()) return
+        val labels = tabs.mapIndexed { index, tab ->
+            "${index + 1}. ${tab.title.take(36)} — ${tab.url.take(54)}"
+        }.toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle("تبويبات غدير")
+            .setItems(labels) { _, index ->
+                controller?.selectTab(tabs[index].id)
+                updateTabCount()
+            }
+            .setNegativeButton("إغلاق", null)
+            .show()
+    }
+
+    private fun closeCurrentTab() {
+        val tabs = controller ?: return
+        val current = tabs.activeTab ?: return
+        tabs.closeTab(current.id)
+        if (tabs.allTabs.isEmpty()) tabs.createTab()
+        updateTabCount()
+        status.text = "تم إغلاق التبويب الحالي"
     }
 
     private fun requestProxyMode() {
@@ -135,7 +201,7 @@ class GeckoViewEngineProbeActivity : Activity() {
             return
         }
         connectionReady = false
-        status.text = "جارٍ تجهيز ملف SOCKS5 وإزالة أي وسيط WebView..."
+        status.text = "جارٍ تجهيز ملف SOCKS5..."
         ProxyProfiles.activateForVpn(this, profile) { error ->
             if (error != null) {
                 status.text = "تعذّر تجهيز SOCKS5 — التصفح محجوب: $error"
@@ -145,9 +211,7 @@ class GeckoViewEngineProbeActivity : Activity() {
             if (consent != null) {
                 pendingMode = "proxy"
                 startActivityForResult(consent, VPN_REQUEST_CODE)
-            } else {
-                startProxyService()
-            }
+            } else startProxyService()
         }
     }
 
@@ -155,9 +219,8 @@ class GeckoViewEngineProbeActivity : Activity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode != VPN_REQUEST_CODE) return
-        if (resultCode == RESULT_OK && pendingMode == "proxy") {
-            startProxyService()
-        } else {
+        if (resultCode == RESULT_OK && pendingMode == "proxy") startProxyService()
+        else {
             pendingMode = null
             connectionReady = false
             status.text = "لم يُمنح إذن VPN — بقي التصفح محجوباً"
@@ -166,20 +229,17 @@ class GeckoViewEngineProbeActivity : Activity() {
 
     private fun startProxyService() {
         pendingMode = "proxy"
-        status.text = "جارٍ تشغيل نفق SOCKS5 الخاص بتطبيق Ghader..."
-        val intent = Intent(this, GhaderVpnService::class.java)
-            .setAction(GhaderVpnService.ACTION_START)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent)
-        else startService(intent)
+        status.text = "جارٍ تشغيل نفق SOCKS5..."
+        val intent = Intent(this, GhaderVpnService::class.java).setAction(GhaderVpnService.ACTION_START)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent) else startService(intent)
         waitForTunnel("proxy")
     }
 
     private fun requestDirectMode() {
         connectionReady = false
         pendingMode = "direct"
-        status.text = "جارٍ إيقاف نفق VPN قبل السماح بالاتصال المباشر..."
-        startService(Intent(this, GhaderVpnService::class.java)
-            .setAction(GhaderVpnService.ACTION_STOP))
+        status.text = "جارٍ إيقاف VPN قبل الاتصال المباشر..."
+        startService(Intent(this, GhaderVpnService::class.java).setAction(GhaderVpnService.ACTION_STOP))
         waitForTunnel("direct")
     }
 
@@ -190,23 +250,18 @@ class GeckoViewEngineProbeActivity : Activity() {
             override fun run() {
                 val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
                 val present = prefs.getBoolean("vpn_tunnel_present", false)
-                val active = GhaderVpnService.isActive &&
-                    prefs.getBoolean("vpn_tunnel_active", false)
+                val active = GhaderVpnService.isActive && prefs.getBoolean("vpn_tunnel_active", false)
                 val ready = if (mode == "proxy") present && active else !present && !active
                 if (ready) {
                     pendingMode = null
                     connectionReady = true
-                    status.text = if (mode == "proxy")
-                        "نفق SOCKS5 حي ومؤكد — DNS ومسار المتصفح عبر VPN"
-                    else "النفق متوقف — الاتصال المباشر متاح"
+                    status.text = if (mode == "proxy") "نفق SOCKS5 حي ومؤكد — التصفح عبر VPN" else "VPN متوقف — الاتصال المباشر متاح"
                     return
                 }
                 if (android.os.SystemClock.elapsedRealtime() - waitStartedAt > 20_000L) {
                     pendingMode = null
                     connectionReady = false
-                    status.text = if (mode == "proxy")
-                        "فشل تأكيد نفق SOCKS5 — التصفح محجوب"
-                    else "لم يتأكد توقف VPN — الاتصال المباشر محجوب"
+                    status.text = if (mode == "proxy") "فشل تأكيد نفق SOCKS5 — التصفح محجوب" else "لم يتأكد توقف VPN — الاتصال المباشر محجوب"
                     return
                 }
                 handler.postDelayed(this, 250)
@@ -216,10 +271,7 @@ class GeckoViewEngineProbeActivity : Activity() {
     }
 
     private fun loadAddress() {
-        if (!connectionReady) {
-            status.text = "التصفح محجوب حتى تأكيد وضع الاتصال المختار"
-            return
-        }
+        if (!connectionReady) return showBlocked()
         val raw = address.text.toString().trim()
         if (raw.isEmpty()) return
         val target = when {
@@ -233,16 +285,18 @@ class GeckoViewEngineProbeActivity : Activity() {
             else -> "https://$raw"
         }
         if (!GeckoNavigationPolicy.isAllowed(target)) {
-            status.text = "عنوان غير مسموح أو غير صالح — لم يتم فتح الموقع"
+            status.text = "عنوان غير مسموح أو غير صالح"
             return
         }
-        session?.loadUri(target)
+        val tabs = controller ?: return
+        if (tabs.activeTab == null) tabs.createTab()
+        if (!tabs.navigate(target)) status.text = "تعذّر فتح العنوان"
     }
 
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
-        session?.close()
-        session = null
+        controller?.destroy()
+        controller = null
         runtime = null
         super.onDestroy()
     }
