@@ -61,11 +61,12 @@ internal object ProxyProfiles {
         var newRelay: LocalProxyRelay? = null
         try {
             require(profile.type in listOf("HTTP", "HTTPS", "SOCKS5")) { "Unsupported proxy type" }
-            newRelay = LocalProxyRelay(profile)
-            newRelay.start()
+            val relay = LocalProxyRelay(profile)
+            newRelay = relay
+            relay.start()
             val config = ProxyConfig.Builder().removeImplicitRules()
-                .addProxyRule("127.0.0.1:${newRelay.port}").build()
-            val relayToInstall = newRelay
+                .addProxyRule("127.0.0.1:${relay.port}").build()
+            val relayToInstall = relay
             ProxyController.getInstance().setProxyOverride(config, proxyMainExecutor, Runnable {
                 val oldRelay = activeRelay
                 activeRelay = relayToInstall
