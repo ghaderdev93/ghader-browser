@@ -11,8 +11,10 @@ internal object GeckoNavigationPolicy {
     fun isAllowed(target: String): Boolean {
         if (target == "about:blank") return true
         val uri = runCatching { URI(target) }.getOrNull() ?: return false
+        val port = uri.port
         return uri.scheme.equals("https", ignoreCase = true) &&
             !uri.host.isNullOrBlank() &&
-            uri.rawUserInfo == null
+            uri.rawUserInfo == null &&
+            (port == -1 || port in 1..65535)
     }
 }
