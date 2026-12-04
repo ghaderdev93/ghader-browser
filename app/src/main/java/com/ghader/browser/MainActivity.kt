@@ -556,7 +556,7 @@ class MainActivity : Activity() {
         val poll = object : Runnable {
             override fun run() {
                 val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
-                if (prefs.getBoolean("vpn_tunnel_active", false)) {
+                if (GhaderVpnService.isActive && prefs.getBoolean("vpn_tunnel_active", false)) {
                     proxyRequiredButUnavailable = false
                     if (tabs.isEmpty()) addTab(HOME)
                     else toast("نفق SOCKS5 جاهز — التصفح يمر عبر VPN الخاص بغدير")
@@ -682,7 +682,7 @@ class MainActivity : Activity() {
         }
         val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
         val activeProfile = ProxyProfiles.active(this)
-        val vpnReady = prefs.getBoolean("vpn_tunnel_active", false)
+        val vpnReady = GhaderVpnService.isActive && prefs.getBoolean("vpn_tunnel_active", false)
         if (activeProfile?.name != profile.name || !vpnReady) {
             toast("فعّل ملف SOCKS5 وانتظر تأكيد نشاط VPN قبل إجراء الفحص")
             return
