@@ -524,10 +524,13 @@ class MainActivity : Activity() {
     private fun startGhaderVpnService() {
         val intent = Intent(this, GhaderVpnService::class.java).setAction(GhaderVpnService.ACTION_START)
         try {
+            // Never trust a persisted "active" bit across process death or a stale service.
+            // The browser remains blocked until this start request receives a fresh service health signal.
             val preferences = getSharedPreferences(PREFS, MODE_PRIVATE)
-            if (!preferences.getBoolean("vpn_tunnel_active", false)) {
-                preferences.edit().remove("vpn_tunnel_error").apply()
-            }
+            preferences.edit()
+                .putBoolean("vpn_tunnel_active", false)
+                .remove("vpn_tunnel_error")
+                .apply()
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent) else startService(intent)
             toast("جارٍ تشغيل نفق SOCKS5 VPN…")
             awaitVpnReady()
