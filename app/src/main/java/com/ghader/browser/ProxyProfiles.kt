@@ -58,7 +58,14 @@ internal object ProxyProfiles {
     }
 
     fun activate(context: Context, profile: ProxyProfile, callback: (String?) -> Unit) {
-        preferences(context).edit().putString(ACTIVE_KEY, profile.name).putBoolean("proxy_required", true).apply()
+        val settings = preferences(context)
+        val tunnelPresent = settings.getBoolean("vpn_tunnel_present", false)
+        val activeName = settings.getString(ACTIVE_KEY, null)
+        if (tunnelPresent && activeName != profile.name) {
+            callback("أوقف نفق VPN قبل تغيير ملف البروكسي النشط")
+            return
+        }
+        settings.edit().putString(ACTIVE_KEY, profile.name).putBoolean("proxy_required", true).apply()
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE)) {
             callback("ميزة Proxy Override غير مدعومة في إصدار WebView المثبت")
             return
@@ -85,6 +92,10 @@ internal object ProxyProfiles {
     }
 
     fun disconnect(context: Context, callback: (String?) -> Unit) {
+        if (preferences(context).getBoolean("vpn_tunnel_present", false)) {
+            callback("أوقف نفق VPN أولاً قبل فصل البروكسي؛ المتصفح مستثنى من مسار VPN ويجب إبقاؤه على SOCKS5")
+            return
+        }
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE)) {
             // No WebView override can be active on this device; still let the user
             // explicitly clear the saved fail-closed requirement and recover browsing.
