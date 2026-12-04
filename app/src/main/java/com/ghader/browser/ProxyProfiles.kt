@@ -46,6 +46,8 @@ internal object ProxyProfiles {
 
     fun isRequired(context: Context): Boolean = preferences(context).getBoolean("proxy_required", false)
 
+    fun isRelayReady(): Boolean = activeRelay != null
+
     fun save(context: Context, profile: ProxyProfile) {
         val settings = preferences(context)
         require(!(settings.getBoolean("vpn_tunnel_present", false) &&
