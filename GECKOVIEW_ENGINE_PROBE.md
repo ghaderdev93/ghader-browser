@@ -14,7 +14,7 @@ Build toolchain:
 - Android Gradle Plugin: 9.1.1
 - Kotlin Gradle Plugin: 2.2.10
 - Gradle: 9.3.1
-- Compile SDK: 37
+- Compile SDK: Android API 37.0
 - JDK: 17
 
 The engine and toolchain versions are pinned intentionally. Do not use floating/dynamic versions. Review Mozilla release notes and security advisories before updating them.
