@@ -74,7 +74,7 @@ internal class GeckoTabController(
         check(!destroyed) { "GeckoTabController has been destroyed" }
         val tab = tabId?.let(tabs::get) ?: return false
         val target = url.trim()
-        if (target.isEmpty()) return false
+        if (!GeckoNavigationPolicy.isAllowed(target)) return false
 
         tab.url = target
         onTabMetadataChanged?.invoke(tab)
