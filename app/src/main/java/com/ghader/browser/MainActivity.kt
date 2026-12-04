@@ -666,21 +666,24 @@ class MainActivity : Activity() {
     }
 
     private fun testProxy(profile: ProxyProfile) {
-        if (!WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE)) {
-            toast("نسخة Android System WebView لا تدعم إعداد البروكسي")
+        if (profile.type != "SOCKS5") {
+            toast("فحص النفق الحالي يتطلب ملف SOCKS5")
             return
         }
-        proxyRequiredButUnavailable = true
-        ProxyProfiles.activate(this, profile) { activationError ->
-            if (activationError != null) {
-                AlertDialog.Builder(this).setTitle("فشل تفعيل البروكسي").setMessage(activationError).setPositiveButton("حسناً", null).show()
-                return@activate
-            }
-            proxyRequiredButUnavailable = false
-            val probe = WebView(this)
-            probe.settings.javaScriptEnabled = true
-            probe.visibility = View.INVISIBLE
-            pageHost.addView(probe, FrameLayout.LayoutParams(dp(2), dp(2)))
+        val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
+        val activeProfile = ProxyProfiles.active(this)
+        val vpnReady = prefs.getBoolean("vpn_tunnel_active", false)
+        if (activeProfile?.name != profile.name || !vpnReady) {
+            toast("فعّل ملف SOCKS5 وانتظر تأكيد نشاط VPN قبل إجراء الفحص")
+            return
+        }
+        // Do not install the legacy WebView proxy relay here: this probe must
+        // use the same Android per-app VPN route as ordinary browser traffic.
+        proxyRequiredButUnavailable = false
+        val probe = WebView(this)
+        probe.settings.javaScriptEnabled = false
+        probe.visibility = View.INVISIBLE
+        pageHost.addView(probe, FrameLayout.LayoutParams(dp(2), dp(2)))
             var finished = false
             fun finishTest(message: String) {
                 if (finished) return
@@ -743,9 +746,7 @@ class MainActivity : Activity() {
                 }
             }
             probe.loadUrl("https://ipwho.is/")
-        }
     }
-
     private fun showTabs() {
         if (tabs.isEmpty()) return
         val rows = tabs.mapIndexed { i, tab -> "${i + 1}. ${tab.title.take(38)}" }.toMutableList()
