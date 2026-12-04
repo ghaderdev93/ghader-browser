@@ -361,19 +361,13 @@ class MainActivity : Activity() {
     private fun startCleanSession() {
         AlertDialog.Builder(this)
             .setTitle("بدء جلسة نظيفة")
-            .setMessage("سيتم إغلاق جميع التبويبات ومسح ملفات تعريف الارتباط وبيانات المواقع والذاكرة المؤقتة لهذا المتصفح، ثم فتح صفحة جديدة. ستخرج من حساباتك المفتوحة. لن يتم تغيير عنوان IP أو ضمان أن تعتبرك المواقع جهازاً جديداً.")
+            .setMessage("سيتم إغلاق جميع تبويبات GeckoView وفتح تبويب جديد. هذا الإجراء لا يمسح ملفات تعريف الارتباط أو تخزين المواقع؛ محو تخزين GeckoView لم يُربط بعد.")
             .setNegativeButton("إلغاء", null)
             .setPositiveButton("بدء جلسة جديدة") { _, _ ->
                 geckoController?.destroy()
                 initializeGeckoController()
-                android.webkit.WebStorage.getInstance().deleteAllData()
-                CookieManager.getInstance().removeAllCookies {
-                    CookieManager.getInstance().flush()
-                    runOnUiThread {
-                        addTab(HOME)
-                        toast("بدأت جلسة تصفح نظيفة")
-                    }
-                }
+                addTab(HOME)
+                toast("أُغلقت التبويبات وبدأت جلسة جديدة؛ بيانات المواقع لم تُمسح")
             }.show()
     }
 
@@ -776,8 +770,7 @@ class MainActivity : Activity() {
             ✓ فرض HTTPS على التنقل الرئيسي
             ✓ منع Mixed Content
             ✓ تعطيل الوصول إلى ملفات الجهاز من صفحات الويب
-            ✓ حظر ملفات تعريف الارتباط الخارجية في WebView
-            ${if (safe) "✓ Safe Browsing متاح ومفعّل بطلب WebView" else "غير مدعوم: Safe Browsing على هذا الإصدار"}
+            • إعدادات ملفات تعريف الارتباط وSafe Browsing الخاصة بـWebView لا تنطبق على GeckoView.
             ✓ تشفير السجل والمفضلة وملفات البروكسي محلياً عبر Android Keystore
             ✓ تعطيل نسخ بيانات التطبيق الاحتياطي
 
@@ -790,8 +783,9 @@ class MainActivity : Activity() {
             • التصفح العادي لا يُفعّل إلا بعد اختيار المستخدم فصل البروكسي وإيقاف VPN.
 
             حدود واختبارات لم تكتمل:
-            • واجهة التشغيل الرئيسية ما زالت WebView؛ نقلها إلى GeckoView غير مكتمل.
-            • تنزيل الملفات محجوب حالياً عند طلب البروكسي حتى يُربط التنزيل بمسار VPN نفسه.
+            ✓ محرك التصفح الرئيسي والتبويبات يعملان الآن عبر GeckoView.
+            • محو ملفات تعريف الارتباط وتخزين المواقع من GeckoView لم يُربط بعد.
+            • لم يكتمل ربط تنزيلات GeckoView بمسار VPN؛ لا تعتمد على التنزيل حالياً في وضع البروكسي.
             • لم يكتمل بعد اختبار ميداني لتسرب DNS وIPv6 وUDP وWebRTC.
             • لم يُختبر سلوك انقطاع الخدمة أو قتل عملية التطبيق وإعادة تشغيل الهاتف على جهاز فعلي.
             • لم يكتمل عزل ملفات تعريف الارتباط والتخزين لكل ملف شخصي أو وضع التصفح الخاص.
@@ -879,7 +873,7 @@ class MainActivity : Activity() {
 
     private fun showClearDataDialog() {
         AlertDialog.Builder(this).setTitle("حذف بيانات التصفح")
-            .setMessage("سيتم حذف السجل والمفضلة وملفات تعريف الارتباط وبيانات المواقع والذاكرة المؤقتة. قد يتم تسجيل خروجك من المواقع.")
+            .setMessage("سيتم حذف سجل التصفح والمفضلة فقط. محو ملفات تعريف الارتباط وتخزين المواقع قيد الاستكمال.")
             .setNegativeButton("إلغاء", null)
             .setPositiveButton("حذف الآن") { _, _ -> clearBrowsingData() }.show()
     }
@@ -888,13 +882,8 @@ class MainActivity : Activity() {
         geckoController?.stop()
         SecureStorage.remove(this, HISTORY)
         SecureStorage.remove(this, BOOKMARKS)
-        CookieManager.getInstance().removeAllCookies {
-            CookieManager.getInstance().flush()
-            runOnUiThread {
-                withAvailableProxy { current()?.let { geckoController?.navigate(HOME, it.id) } }
-                toast("اكتمل حذف بيانات التصفح")
-            }
-        }
+        withAvailableProxy { current()?.let { geckoController?.navigate(HOME, it.id) } }
+        toast("تم حذف السجل والمفضلة؛ تخزين المواقع لم يُمسح")
     }
 
     private fun saveHistory(url: String, title: String) {
