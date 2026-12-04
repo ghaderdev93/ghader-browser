@@ -3,8 +3,8 @@ name: Ghader signed Android release candidate
 on:
   workflow_dispatch:
     inputs:
-      confirm_device_acceptance:
-        description: "Confirm the physical-device security acceptance checklist has passed"
+      confirm_candidate_only:
+        description: "Confirm this is a signed build-validation candidate only, not production approval"
         required: true
         type: choice
         options:
@@ -17,8 +17,8 @@ permissions:
 
 jobs:
   signed-release-candidate:
-    name: Build signed ARM64 release candidate
-    if: ${{ inputs.confirm_device_acceptance == 'yes' }}
+    name: Build signed ARM64 validation candidate
+    if: ${{ inputs.confirm_candidate_only == 'yes' }}
     runs-on: ubuntu-latest
     timeout-minutes: 50
     steps:
