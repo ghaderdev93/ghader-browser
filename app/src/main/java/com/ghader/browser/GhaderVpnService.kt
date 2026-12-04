@@ -1,0 +1,196 @@
+package com.ghader.browser
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.net.VpnService
+import android.os.Build
+import android.os.ParcelFileDescriptor
+import hev.htproxy.TProxyService
+import java.io.File
+
+/**
+ * Device VPN tunnel backed by the pinned Hev SOCKS5 engine.
+ *
+ * Ghader Browser itself is excluded from the TUN so its native upstream socket
+ * cannot loop into the tunnel. Browser WebView traffic is separately forced
+ * through the saved SOCKS5 profile by ProxyProfiles/LocalProxyRelay.
+ */
+class GhaderVpnService : VpnService() {
+    companion object {
+        const val ACTION_START = "com.ghader.browser.vpn.START"
+        const val ACTION_STOP = "com.ghader.browser.vpn.STOP"
+        private const val CHANNEL_ID = "ghader_vpn"
+        private const val NOTIFICATION_ID = 7401
+        @Volatile var isActive: Boolean = false
+            private set
+    }
+
+    private var tunInterface: ParcelFileDescriptor? = null
+    private var nativeStarted = false
+
+    override fun onCreate() {
+        super.onCreate()
+        createNotificationChannel()
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_STOP) {
+            stopTunnel()
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        if (tunInterface != null) return START_STICKY
+
+        startForegroundCompat("جارٍ تجهيز نفق SOCKS5")
+        startTunnel()
+        return if (isActive) START_STICKY else START_NOT_STICKY
+    }
+
+    private fun startTunnel() {
+        try {
+            val profile = ProxyProfiles.active(this)
+                ?: throw IllegalStateException("لا يوجد ملف بروكسي نشط")
+            require(profile.type == "SOCKS5") { "خدمة VPN تتطلب ملف SOCKS5" }
+            require(profile.host.isNotBlank() && profile.port in 1..65535) { "عنوان SOCKS5 أو المنفذ غير صالح" }
+            require(profile.username.isBlank() == profile.password.isBlank()) { "بيانات مصادقة SOCKS5 غير مكتملة" }
+
+            val builder = Builder()
+                .setSession("Ghader Browser — SOCKS5")
+                .setMtu(1500)
+                .addAddress("198.18.0.1", 30)
+                .addRoute("0.0.0.0", 0)
+                .addDnsServer("198.18.0.2")
+                .addAddress("fc00::1", 126)
+                .addRoute("::", 0)
+
+            // The app's own upstream proxy connection stays outside its TUN.
+            // WebView is separately pinned to LocalProxyRelay -> this same SOCKS5.
+            builder.addDisallowedApplication(packageName)
+
+            tunInterface = builder.establish()
+                ?: throw IllegalStateException("رفض Android إنشاء واجهة VPN؛ تحقق من إذن VPN")
+
+            val config = File(cacheDir, "ghader-hev-socks5.yml")
+            config.writeText(buildConfig(profile), Charsets.UTF_8)
+
+            val started = TProxyService.TProxyStartService(config.absolutePath, tunInterface!!.fd)
+            if (!started) throw IllegalStateException("محرك Hev لم يبدأ نفق SOCKS5")
+            nativeStarted = true
+            if (!TProxyService.TProxyIsRunning()) {
+                throw IllegalStateException("محرك SOCKS5 لم يؤكد حالة التشغيل")
+            }
+
+            isActive = true
+            getSharedPreferences("ghader_browser_settings", MODE_PRIVATE).edit()
+                .putBoolean("vpn_tunnel_active", true)
+                .remove("vpn_tunnel_error")
+                .apply()
+            updateNotification("نفق SOCKS5 يعمل — IPv4 وIPv6")
+        } catch (error: Throwable) {
+            val message = error.message ?: error.javaClass.simpleName
+            getSharedPreferences("ghader_browser_settings", MODE_PRIVATE).edit()
+                .putBoolean("vpn_tunnel_active", false)
+                .putString("vpn_tunnel_error", message)
+                .apply()
+            stopTunnel()
+            updateNotification("تعذّر تشغيل VPN: $message")
+            stopSelf()
+        }
+    }
+
+    private fun buildConfig(profile: ProxyProfile): String {
+        fun yaml(value: String): String = "'" + value.replace("'", "''") + "'"
+        return buildString {
+            append("misc:\n  log-level: warn\n  connect-timeout: 10000\n")
+            append("tunnel:\n  mtu: 1500\n  ipv4: 198.18.0.1\n  ipv6: 'fc00::1'\n  icmp: 'reply'\n")
+            append("socks5:\n")
+            append("  address: ${yaml(profile.host)}\n")
+            append("  port: ${profile.port}\n")
+            append("  udp: 'udp'\n")
+            if (profile.username.isNotBlank()) {
+                append("  username: ${yaml(profile.username)}\n")
+                append("  password: ${yaml(profile.password)}\n")
+            }
+            append("mapdns:\n  address: 198.18.0.2\n  port: 53\n")
+            append("  network: 240.0.0.0\n  netmask: 240.0.0.0\n  cache-size: 10000\n")
+        }
+    }
+
+    private fun createNotificationChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val manager = getSystemService(NotificationManager::class.java)
+            manager.createNotificationChannel(
+                NotificationChannel(CHANNEL_ID, "Ghader VPN", NotificationManager.IMPORTANCE_LOW)
+            )
+        }
+    }
+
+    private fun buildNotification(message: String): Notification {
+        val openApp = Intent(this, MainActivity::class.java)
+        val pending = PendingIntent.getActivity(
+            this, 0, openApp,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            Notification.Builder(this, CHANNEL_ID)
+        } else {
+            @Suppress("DEPRECATION")
+            Notification.Builder(this)
+        }
+        return builder
+            .setContentTitle("Ghader Browser VPN")
+            .setContentText(message)
+            .setSmallIcon(android.R.drawable.stat_sys_warning)
+            .setContentIntent(pending)
+            .setOngoing(true)
+            .build()
+    }
+
+    private fun startForegroundCompat(message: String) {
+        val notification = buildNotification(message)
+        if (Build.VERSION.SDK_INT >= 34) {
+            startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+        } else {
+            startForeground(NOTIFICATION_ID, notification)
+        }
+    }
+
+    private fun updateNotification(message: String) {
+        val manager = getSystemService(NotificationManager::class.java)
+        manager.notify(NOTIFICATION_ID, buildNotification(message))
+    }
+
+    private fun stopTunnel() {
+        if (nativeStarted || runCatching { TProxyService.TProxyIsRunning() }.getOrDefault(false)) {
+            runCatching { TProxyService.TProxyStopService() }
+        }
+        nativeStarted = false
+        runCatching { tunInterface?.close() }
+        tunInterface = null
+        isActive = false
+        getSharedPreferences("ghader_browser_settings", MODE_PRIVATE).edit()
+            .putBoolean("vpn_tunnel_active", false)
+            .apply()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            stopForeground(STOP_FOREGROUND_REMOVE)
+        } else {
+            @Suppress("DEPRECATION")
+            stopForeground(true)
+        }
+    }
+
+    override fun onRevoke() {
+        stopTunnel()
+        stopSelf()
+        super.onRevoke()
+    }
+
+    override fun onDestroy() {
+        stopTunnel()
+        super.onDestroy()
+    }
+}
