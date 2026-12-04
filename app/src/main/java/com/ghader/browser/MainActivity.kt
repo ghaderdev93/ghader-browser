@@ -240,7 +240,8 @@ class MainActivity : Activity() {
         geckoController = GeckoTabController(
             GhaderGeckoRuntime.get(this), geckoView,
             privateContextId ?: ProfileContexts.activeContextId(this),
-            privateBrowsingEnabled
+            privateBrowsingEnabled,
+            networkAllowed = { !proxyTrafficBlocked() }
         ).also { controller ->
             controller.onActiveTabChanged = { tab ->
                 address.setText(tab?.url ?: "")
