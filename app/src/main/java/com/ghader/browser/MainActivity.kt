@@ -130,6 +130,30 @@ class MainActivity : Activity() {
         top.addView(action("☰", { showMainMenu() }))
         root.addView(top)
 
+        val heroBanner = FrameLayout(this).apply {
+            background = rounded(PANEL, 20)
+            clipToOutline = true
+            elevation = dp(2).toFloat()
+        }
+        val heroArtwork = android.widget.ImageView(this).apply {
+            setImageResource(R.drawable.ghader_hero)
+            scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
+            contentDescription = "Ghader Browser privacy artwork"
+        }
+        heroBanner.addView(heroArtwork, FrameLayout.LayoutParams(-1, -1))
+        val heroCopy = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(18), dp(10), dp(18), dp(10))
+        }
+        heroCopy.addView(label("تصفّح بثقة", 20f, WHITE, true))
+        heroCopy.addView(label("خصوصيتك أولاً، وتحكّمك دائماً", 12f, 0xFFD6E5F4.toInt()))
+        val heroParams = FrameLayout.LayoutParams(-2, -1, Gravity.START or Gravity.CENTER_VERTICAL)
+        heroBanner.addView(heroCopy, heroParams)
+        val bannerParams = LinearLayout.LayoutParams(-1, dp(112))
+        bannerParams.bottomMargin = dp(12)
+        root.addView(heroBanner, bannerParams)
+
         val searchCard = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
