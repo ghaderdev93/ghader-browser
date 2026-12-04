@@ -8,6 +8,8 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.net.VpnService
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.ParcelFileDescriptor
 import hev.htproxy.TProxyService
 import java.io.File
@@ -33,6 +35,27 @@ class GhaderVpnService : VpnService() {
 
     private var tunInterface: ParcelFileDescriptor? = null
     private var nativeStarted = false
+    private val healthHandler = Handler(Looper.getMainLooper())
+    private val healthCheck = object : Runnable {
+        override fun run() {
+            if (tunInterface == null || stopRequested) return
+            val engineAlive = nativeStarted && runCatching { TProxyService.TProxyIsRunning() }.getOrDefault(false)
+            isActive = engineAlive
+            val preferences = getSharedPreferences("ghader_browser_settings", MODE_PRIVATE)
+            if (engineAlive) {
+                preferences.edit().putBoolean("vpn_tunnel_active", true).remove("vpn_tunnel_error").apply()
+                updateNotification("نفق SOCKS5 يعمل — IPv4 وIPv6")
+            healthHandler.removeCallbacks(healthCheck)
+            healthHandler.postDelayed(healthCheck, 5_000)
+            } else {
+                preferences.edit().putBoolean("vpn_tunnel_active", false)
+                    .putString("vpn_tunnel_error", "توقف محرك النفق؛ أبقينا واجهة VPN قائمة لحجب المرور بدلاً من التحويل المباشر")
+                    .apply()
+                updateNotification("توقف المحرك — المرور محجوب داخل النفق")
+            }
+            healthHandler.postDelayed(this, 5_000)
+        }
+    }
     @Volatile private var startInProgress = false
     @Volatile private var stopRequested = false
 
@@ -212,6 +235,7 @@ class GhaderVpnService : VpnService() {
 
     private fun stopTunnel() {
         stopRequested = true
+        healthHandler.removeCallbacks(healthCheck)
         if (nativeStarted || runCatching { TProxyService.TProxyIsRunning() }.getOrDefault(false)) {
             runCatching { TProxyService.TProxyStopService() }
         }
