@@ -72,7 +72,6 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         WebView.setWebContentsDebuggingEnabled(false)
         CookieManager.getInstance().setAcceptCookie(true)
-        getSharedPreferences("ghader_browser", MODE_PRIVATE).edit().remove(HISTORY).remove(BOOKMARKS).apply()
         buildInterface()
         val savedProxy = ProxyProfiles.active(this)
         if (savedProxy != null) {
