@@ -370,7 +370,7 @@ class MainActivity : Activity() {
     private fun startCleanSession() {
         AlertDialog.Builder(this)
             .setTitle("بدء جلسة نظيفة")
-            .setMessage("سيتم إغلاق جميع تبويبات GeckoView وفتح تبويب جديد. هذا الإجراء لا يمسح ملفات تعريف الارتباط أو تخزين المواقع؛ محو تخزين GeckoView لم يُربط بعد.")
+            .setMessage("سيتم إغلاق جميع تبويبات GeckoView وفتح تبويب جديد. هذه جلسة جديدة للتبويبات فقط ولا تمسح ملفات تعريف الارتباط أو بيانات المواقع. للمسح الكامل استخدم خيار «حذف بيانات التصفح».")
             .setNegativeButton("إلغاء", null)
             .setPositiveButton("بدء جلسة جديدة") { _, _ ->
                 geckoController?.destroy()
