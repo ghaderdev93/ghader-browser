@@ -167,4 +167,27 @@ class ProxyProtocolTest {
         }
     }
 
+    @Test fun socks5EncodesIpv4AndIpv6LiteralDestinations() {
+        val ipv4Output = ByteArrayOutputStream()
+        Socks5Protocol.connect(
+            ByteArrayInputStream(byteArrayOf(5, 0) + socksReply()),
+            ipv4Output, "192.0.2.10", 443
+        )
+        assertArrayEquals(
+            byteArrayOf(5, 1, 0, 5, 1, 0, 1, -64, 0, 2, 10, 1, -69),
+            ipv4Output.toByteArray()
+        )
+
+        val ipv6Output = ByteArrayOutputStream()
+        Socks5Protocol.connect(
+            ByteArrayInputStream(byteArrayOf(5, 0) + socksReply()),
+            ipv6Output, "2001:db8::1", 443
+        )
+        val request = ipv6Output.toByteArray()
+        assertArrayEquals(java.net.InetAddress.getByName("2001:db8::1").address, request.copyOfRange(7, 23))
+        assertEquals(4, request[6].toInt())
+        assertEquals(1, request[23].toInt())
+        assertEquals(0xBB, request[24].toInt() and 0xff)
+    }
+
 }
