@@ -235,7 +235,7 @@ class MainActivity : Activity() {
 
     private fun initializeGeckoController() {
         geckoController?.destroy()
-        geckoController = GeckoTabController(GhaderGeckoRuntime.get(this), geckoView).also { controller ->
+        geckoController = GeckoTabController(GhaderGeckoRuntime.get(this), geckoView, ProfileContexts.activeContextId(this)).also { controller ->
             controller.onActiveTabChanged = { tab ->
                 address.setText(tab?.url ?: "")
                 if (::tabCount.isInitialized) tabCount.text = controller.allTabs.size.toString()
@@ -341,6 +341,7 @@ class MainActivity : Activity() {
             "＋  تبويب جديد",
             "✨  جلسة نظيفة جديدة",
             "▣  التبويبات وإغلاق التبويب الحالي",
+            "👤  ملفات التصفح",
             "☆  المفضلة",
             "◷  سجل التصفح",
             "⇩  التنزيلات",
@@ -355,16 +356,60 @@ class MainActivity : Activity() {
                 0 -> addTab(HOME)
                 1 -> startCleanSession()
                 2 -> showTabs()
-                3 -> showBookmarks()
-                4 -> showHistory()
-                5 -> showDownloadsInfo()
-                6 -> showProxyManager()
-                7 -> showClearDataDialog()
-                8 -> showProtection()
-                9 -> showSettings()
-                10 -> finish()
+                3 -> showProfileManager()
+                4 -> showBookmarks()
+                5 -> showHistory()
+                6 -> showDownloadsInfo()
+                7 -> showProxyManager()
+                8 -> showClearDataDialog()
+                9 -> showProtection()
+                10 -> showSettings()
+                11 -> finish()
             }
         }.setNegativeButton("إغلاق القائمة", null).show()
+    }
+
+    private fun showProfileManager() {
+        val profiles = ProfileContexts.load(this)
+        val activeId = ProfileContexts.activeId(this)
+        val rows = profiles.map { profile ->
+            (if (profile.id == activeId) "✓ " else "") + profile.name
+        }.toMutableList()
+        rows.add("＋ إنشاء ملف تصفح جديد")
+        AlertDialog.Builder(this).setTitle("ملفات التصفح")
+            .setMessage("لكل ملف مساحة كوكيز وتخزين مواقع مستقلة داخل GeckoView. التبديل يغلق جميع التبويبات الحالية.")
+            .setItems(rows.toTypedArray()) { _, index ->
+                if (index == profiles.size) {
+                    val field = EditText(this).apply { hint = "اسم الملف الجديد"; setSingleLine(true) }
+                    AlertDialog.Builder(this).setTitle("إنشاء ملف تصفح")
+                        .setView(field)
+                        .setNegativeButton("إلغاء", null)
+                        .setPositiveButton("إنشاء") { _, _ ->
+                            val name = field.text.toString().trim()
+                            if (name.isBlank()) {
+                                toast("اكتب اسماً للملف")
+                            } else {
+                                val created = ProfileContexts.create(this, name)
+                                switchProfile(created.id)
+                            }
+                        }.show()
+                } else {
+                    val selected = profiles[index]
+                    if (selected.id != activeId) switchProfile(selected.id)
+                }
+            }.setNegativeButton("إغلاق", null).show()
+    }
+
+    private fun switchProfile(profileId: String) {
+        if (!ProfileContexts.select(this, profileId)) {
+            toast("تعذّر اختيار ملف التصفح")
+            return
+        }
+        geckoController?.destroy()
+        geckoController = null
+        initializeGeckoController()
+        if (!proxyTrafficBlocked()) addTab(HOME)
+        toast("تم تبديل ملف التصفح؛ بيانات المواقع منفصلة حسب الملف")
     }
 
     private fun startCleanSession() {
