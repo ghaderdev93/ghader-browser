@@ -376,7 +376,7 @@ class MainActivity : Activity() {
         val profiles = ProxyProfiles.load(this)
         val rows = profiles.map { p ->
             val auth = if (p.username.isBlank()) "بدون مصادقة" else "بمصادقة"
-            "\${p.name}  •  \${p.type}  •  \${p.host}:\${p.port}  •  $auth"
+            "${p.name}  •  ${p.type}  •  ${p.host}:${p.port}  •  $auth"
         }.toMutableList()
         rows.add("＋ إضافة بروكسي جديد")
         AlertDialog.Builder(this).setTitle("🌐 Ghader Proxy Manager")
