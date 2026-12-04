@@ -36,7 +36,7 @@ class GhaderVpnService : VpnService() {
     private var tunInterface: ParcelFileDescriptor? = null
     private var nativeStarted = false
     private val healthHandler = Handler(Looper.getMainLooper())
-    private val healthCheck = object : Runnable {
+    private val healthCheck: Runnable = object : Runnable {
         override fun run() {
             if (tunInterface == null || stopRequested) return
             val engineAlive = nativeStarted && runCatching { TProxyService.TProxyIsRunning() }.getOrDefault(false)
@@ -45,8 +45,6 @@ class GhaderVpnService : VpnService() {
             if (engineAlive) {
                 preferences.edit().putBoolean("vpn_tunnel_active", true).remove("vpn_tunnel_error").apply()
                 updateNotification("نفق SOCKS5 يعمل — IPv4 وIPv6")
-            healthHandler.removeCallbacks(healthCheck)
-            healthHandler.postDelayed(healthCheck, 5_000)
             } else {
                 preferences.edit().putBoolean("vpn_tunnel_active", false)
                     .putString("vpn_tunnel_error", "توقف محرك النفق؛ أبقينا واجهة VPN قائمة لحجب المرور بدلاً من التحويل المباشر")
@@ -143,6 +141,8 @@ class GhaderVpnService : VpnService() {
                 .remove("vpn_tunnel_error")
                 .apply()
             updateNotification("نفق SOCKS5 يعمل — IPv4 وIPv6")
+            healthHandler.removeCallbacks(healthCheck)
+            healthHandler.postDelayed(healthCheck, 5_000)
         } catch (error: Throwable) {
             val message = error.message ?: error.javaClass.simpleName
             getSharedPreferences("ghader_browser_settings", MODE_PRIVATE).edit()
