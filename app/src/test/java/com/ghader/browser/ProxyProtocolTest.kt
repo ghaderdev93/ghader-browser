@@ -101,6 +101,30 @@ class ProxyProtocolTest {
         assertArrayEquals(expected, output.toByteArray())
     }
 
+    @Test fun socks5AcceptsIpv4AndIpv6BoundAddresses() {
+        val ipv4Reply = byteArrayOf(5, 0, 0, 1, 127, 0, 0, 1, 4, 56)
+        Socks5Protocol.connect(
+            ByteArrayInputStream(byteArrayOf(5, 0) + ipv4Reply),
+            ByteArrayOutputStream(), "example.com", 443
+        )
+
+        val ipv6Reply = byteArrayOf(5, 0, 0, 4) + ByteArray(16) + byteArrayOf(4, 56)
+        Socks5Protocol.connect(
+            ByteArrayInputStream(byteArrayOf(5, 0) + ipv6Reply),
+            ByteArrayOutputStream(), "example.com", 443
+        )
+    }
+
+    @Test fun socks5RejectsNonzeroReservedReplyField() {
+        val invalidReply = byteArrayOf(5, 0, 5, 1, 127, 0, 0, 1, 4, 56)
+        assertThrows(IllegalStateException::class.java) {
+            Socks5Protocol.connect(
+                ByteArrayInputStream(invalidReply),
+                ByteArrayOutputStream(), "example.com", 443
+            )
+        }
+    }
+
     @Test fun socks5RejectsUnexpectedAuthenticationMethod() {
         assertThrows(IllegalStateException::class.java) {
             Socks5Protocol.connect(ByteArrayInputStream(byteArrayOf(5, 2)), ByteArrayOutputStream(), "example.com", 443)
