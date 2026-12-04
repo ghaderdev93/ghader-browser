@@ -196,13 +196,13 @@ class MainActivity : Activity() {
                 return@DownloadListener
             }
             val suggestedName = URLUtil.guessFileName(downloadUrl, contentDisposition, mimeType)
-                .map { ch -> if (ch in listOf('/', '\\\\', ':', '*', '?', '"', '<', '>', '|')) '_' else ch }.joinToString("")
+                .map { ch -> if (ch == '/' || ch.code == 92 || ch in listOf(':', '*', '?', '"', '<', '>', '|')) '_' else ch }.joinToString("")
                 .take(120)
                 .ifBlank { "download-${System.currentTimeMillis()}" }
             val typeLabel = mimeType?.takeIf { it.isNotBlank() } ?: "نوع الملف غير معروف"
             AlertDialog.Builder(this)
                 .setTitle("تأكيد التنزيل")
-                .setMessage("الملف: $suggestedName\\nالنوع: $typeLabel\\nالمصدر: ${downloadUri.host}\\n\\nلا تفتح الملفات التي لا تثق بمصدرها.")
+                .setMessage("الملف: $suggestedName\nالنوع: $typeLabel\nالمصدر: ${downloadUri.host}\n\nلا تفتح الملفات التي لا تثق بمصدرها.")
                 .setNegativeButton("إلغاء", null)
                 .setPositiveButton("تنزيل") { _, _ ->
                     try {
