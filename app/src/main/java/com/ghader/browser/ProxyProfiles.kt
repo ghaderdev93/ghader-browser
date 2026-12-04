@@ -98,7 +98,7 @@ internal object ProxyProfiles {
 
     fun disconnect(context: Context, callback: (String?) -> Unit) {
         if (preferences(context).getBoolean("vpn_tunnel_present", false)) {
-            callback("أوقف نفق VPN أولاً قبل فصل البروكسي؛ المتصفح مستثنى من مسار VPN ويجب إبقاؤه على SOCKS5")
+            callback("أوقف نفق VPN أولاً قبل فصل البروكسي؛ يجب إبقاء إعداد SOCKS5 متاحاً حتى يتوقف النفق بأمان")
             return
         }
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE)) {
