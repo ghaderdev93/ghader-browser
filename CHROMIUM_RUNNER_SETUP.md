@@ -8,6 +8,8 @@ The normal GitHub-hosted Android CI runner is sufficient for this repository's c
 
 The Redmi/Android handset is a test device, not the build host. Do not attempt to compile the full Chromium source tree on the phone.
 
+Cromite's own build workflow also documents that its release action runs on a maintainer-controlled custom runner with Docker-in-Docker support. A normal GitHub-hosted Gradle runner is not interchangeable with that build environment. A self-hosted runner that merely passes the basic preflight still needs the exact upstream build container and source/patch pinning before any build can begin.
+
 ## Minimum host profile
 
 The repository preflight workflow requires:
