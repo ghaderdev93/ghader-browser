@@ -46,7 +46,7 @@ internal class LocalProxyRelay(private val profile: ProxyProfile) : Closeable {
         var upstream: Socket? = null
         try {
             client.soTimeout = 30_000
-            val input = BufferedInputStream(client.getInputStream())
+            val input = client.getInputStream()
             val output = BufferedOutputStream(client.getOutputStream())
             val header = readHeader(input) ?: return
             val requestLine = header.toString(StandardCharsets.ISO_8859_1).lineSequence().firstOrNull().orEmpty()
@@ -86,12 +86,20 @@ internal class LocalProxyRelay(private val profile: ProxyProfile) : Closeable {
 
     private fun connectUpstream(): Socket {
         val socket = if (profile.type == "HTTPS") {
-            SSLSocketFactory.getDefault().createSocket() as Socket
+            SSLSocketFactory.getDefault().createSocket() as javax.net.ssl.SSLSocket
         } else {
             Socket()
         }
         socket.connect(java.net.InetSocketAddress(profile.host, profile.port), 12_000)
-        if (socket is javax.net.ssl.SSLSocket) socket.startHandshake()
+        if (socket is javax.net.ssl.SSLSocket) {
+            val parameters = socket.sslParameters
+            parameters.endpointIdentificationAlgorithm = "HTTPS"
+            if (profile.host.any { it.isLetter() } && !profile.host.contains(":")) {
+                parameters.serverNames = listOf(javax.net.ssl.SNIHostName(profile.host))
+            }
+            socket.sslParameters = parameters
+            socket.startHandshake()
+        }
         return socket
     }
 
