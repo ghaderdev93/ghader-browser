@@ -125,6 +125,9 @@ class GhaderVpnService : VpnService() {
                 return
             }
             tunInterface = established
+            getSharedPreferences("ghader_browser_settings", MODE_PRIVATE).edit()
+                .putBoolean("vpn_tunnel_present", true)
+                .apply()
 
             val config = File(cacheDir, "ghader-hev-socks5.yml")
             config.writeText(buildConfig(profile), Charsets.UTF_8)
@@ -242,6 +245,7 @@ class GhaderVpnService : VpnService() {
         isActive = false
         getSharedPreferences("ghader_browser_settings", MODE_PRIVATE).edit()
             .putBoolean("vpn_tunnel_active", false)
+            .putBoolean("vpn_tunnel_present", false)
             .apply()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
             stopForeground(STOP_FOREGROUND_REMOVE)
