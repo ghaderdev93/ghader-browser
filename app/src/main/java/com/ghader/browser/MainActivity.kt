@@ -269,8 +269,8 @@ class MainActivity : Activity() {
                 }
                 val target = request.url
                 if (!request.isForMainFrame) return false
-                if (target.scheme != "https") {
-                    toast("تم حظر اتصال غير مشفر")
+                if (!GeckoNavigationPolicy.isAllowed(target.toString())) {
+                    toast("تم حظر عنوان غير آمن أو غير صالح")
                     return true
                 }
                 return false
@@ -356,7 +356,7 @@ class MainActivity : Activity() {
             else -> "https://$value"
         }
         val uri = runCatching { Uri.parse(target) }.getOrNull()
-        if (uri?.scheme != "https" || uri.host.isNullOrBlank()) { toast("عنوان غير صالح"); return }
+        if (!GeckoNavigationPolicy.isAllowed(target)) { toast("عنوان HTTPS غير صالح أو يحتوي بيانات اعتماد"); return }
         current()?.web?.loadUrl(target) ?: addTab(target)
     }
 
