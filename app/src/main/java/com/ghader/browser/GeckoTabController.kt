@@ -7,10 +7,9 @@ import org.mozilla.geckoview.GeckoView
 /**
  * Owns GeckoSession instances for browser tabs.
  *
- * The controller deliberately contains no proxy implementation: all network
- * traffic must continue to use GhaderVpnService when proxy-only mode is active.
- * MainActivity must not switch to this controller until its UI and browser
- * features have been migrated and the complete flow has been tested.
+ * This controller contains no proxy implementation: network traffic remains
+ * owned by GhaderVpnService. MainActivity must not switch to it until the
+ * remaining browser features and the full VPN lifecycle have been migrated.
  */
 internal class GeckoTabController(
     private val runtime: GeckoRuntime,
@@ -22,6 +21,10 @@ internal class GeckoTabController(
         var url: String = "about:blank",
         var title: String = "تبويب جديد",
     )
+
+    /** UI owner can observe metadata changes without owning GeckoSession objects. */
+    var onTabMetadataChanged: ((Tab) -> Unit)? = null
+    var onActiveTabChanged: ((Tab?) -> Unit)? = null
 
     private val tabs = linkedMapOf<Long, Tab>()
     private var nextId = 1L
@@ -38,9 +41,15 @@ internal class GeckoTabController(
         check(!destroyed) { "GeckoTabController has been destroyed" }
 
         val session = GeckoSession()
-        session.open(runtime)
-
         val tab = Tab(id = nextId++, session = session)
+        session.contentDelegate = object : GeckoSession.ContentDelegate {
+            override fun onTitleChange(session: GeckoSession, title: String) {
+                val owner = tabs.values.firstOrNull { it.session === session } ?: return
+                owner.title = title.ifBlank { "صفحة بدون عنوان" }
+                onTabMetadataChanged?.invoke(owner)
+            }
+        }
+        session.open(runtime)
         tabs[tab.id] = tab
 
         if (select || activeId == null) {
@@ -50,6 +59,7 @@ internal class GeckoTabController(
         if (!initialUrl.isNullOrBlank()) {
             navigate(initialUrl, tab.id)
         }
+        onTabMetadataChanged?.invoke(tab)
         return tab
     }
 
@@ -67,6 +77,7 @@ internal class GeckoTabController(
         if (target.isEmpty()) return false
 
         tab.url = target
+        onTabMetadataChanged?.invoke(tab)
         tab.session.loadUri(target)
         return true
     }
@@ -108,6 +119,8 @@ internal class GeckoTabController(
 
         if (wasActive && tabs.isNotEmpty()) {
             attach(tabs.values.last())
+        } else if (wasActive) {
+            onActiveTabChanged?.invoke(null)
         }
         return true
     }
@@ -120,6 +133,7 @@ internal class GeckoTabController(
         activeId = null
         tabs.values.forEach { it.session.close() }
         tabs.clear()
+        onActiveTabChanged?.invoke(null)
     }
 
     private fun attach(tab: Tab) {
@@ -127,5 +141,6 @@ internal class GeckoTabController(
         view.releaseSession()
         view.setSession(tab.session)
         activeId = tab.id
+        onActiveTabChanged?.invoke(tab)
     }
 }
