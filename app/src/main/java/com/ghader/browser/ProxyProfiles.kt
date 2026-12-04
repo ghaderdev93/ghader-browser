@@ -36,11 +36,15 @@ internal object ProxyProfiles {
         }
     }.getOrDefault(emptyList())
 
+    private fun preferences(context: Context) =
+        context.getSharedPreferences("ghader_browser_settings", Context.MODE_PRIVATE)
+
     fun active(context: Context): ProxyProfile? {
-        val name = context.getSharedPreferences("ghader_browser_settings", Context.MODE_PRIVATE)
-            .getString(ACTIVE_KEY, null) ?: return null
+        val name = preferences(context).getString(ACTIVE_KEY, null) ?: return null
         return load(context).firstOrNull { it.name == name }
     }
+
+    fun isRequired(context: Context): Boolean = preferences(context).getBoolean("proxy_required", false)
 
     fun save(context: Context, profile: ProxyProfile) {
         val profiles = load(context).filterNot { it.name == profile.name }.toMutableList()
@@ -54,6 +58,7 @@ internal object ProxyProfiles {
     }
 
     fun activate(context: Context, profile: ProxyProfile, callback: (String?) -> Unit) {
+        preferences(context).edit().putString(ACTIVE_KEY, profile.name).putBoolean("proxy_required", true).apply()
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE)) {
             callback("ميزة Proxy Override غير مدعومة في إصدار WebView المثبت")
             return
@@ -71,8 +76,6 @@ internal object ProxyProfiles {
                 val oldRelay = activeRelay
                 activeRelay = relayToInstall
                 oldRelay?.close()
-                context.getSharedPreferences("ghader_browser_settings", Context.MODE_PRIVATE)
-                    .edit().putString(ACTIVE_KEY, profile.name).apply()
                 callback(null)
             })
         } catch (error: Exception) {
@@ -90,8 +93,7 @@ internal object ProxyProfiles {
             ProxyController.getInstance().clearProxyOverride(proxyMainExecutor, Runnable {
                 activeRelay?.close()
                 activeRelay = null
-                context.getSharedPreferences("ghader_browser_settings", Context.MODE_PRIVATE)
-                    .edit().remove(ACTIVE_KEY).apply()
+                preferences(context).edit().remove(ACTIVE_KEY).putBoolean("proxy_required", false).apply()
                 callback(null)
             })
         } catch (error: Exception) {
