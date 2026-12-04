@@ -1,6 +1,8 @@
 package com.ghader.browser
 
 import android.app.Activity
+import android.Manifest
+import android.content.pm.PackageManager
 import android.content.Intent
 import android.app.AlertDialog
 import android.app.DownloadManager
@@ -56,6 +58,7 @@ class MainActivity : Activity() {
         private const val BOOKMARKS = "bookmarks"
         private const val PREFS = "ghader_browser_settings"
         private const val VPN_REQUEST_CODE = 7412
+        private const val NOTIFICATION_PERMISSION_REQUEST_CODE = 7413
         private const val NAVY = 0xFF101C32.toInt()
         private const val PANEL = 0xFF182943.toInt()
         private const val ACCENT = 0xFF62D6C8.toInt()
@@ -431,11 +434,30 @@ class MainActivity : Activity() {
             toast("نفق VPN الحالي يدعم SOCKS5 فقط. اختر ملف SOCKS5.")
             return
         }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), NOTIFICATION_PERMISSION_REQUEST_CODE)
+            return
+        }
+        continueVpnPermissionAndStart()
+    }
+
+    private fun continueVpnPermissionAndStart() {
         val permissionIntent = VpnService.prepare(this)
         if (permissionIntent != null) {
             startActivityForResult(permissionIntent, VPN_REQUEST_CODE)
         } else {
             startGhaderVpnService()
+        }
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == NOTIFICATION_PERMISSION_REQUEST_CODE) {
+            if (grantResults.firstOrNull() != PackageManager.PERMISSION_GRANTED) {
+                toast("قد لا يظهر إشعار VPN في درج الإشعارات، لكن يمكن متابعة تشغيل النفق")
+            }
+            continueVpnPermissionAndStart()
         }
     }
 
