@@ -102,7 +102,10 @@ class GhaderVpnService : VpnService() {
                 ?: throw IllegalStateException("لا يوجد ملف بروكسي نشط")
             require(profile.type == "SOCKS5") { "خدمة VPN تتطلب ملف SOCKS5" }
             require(profile.host.isNotBlank() && profile.port in 1..65535) { "عنوان SOCKS5 أو المنفذ غير صالح" }
-            val upstreamBypassRoutes = VpnRoutePlanner.routesExcluding(profile.host)
+            val endpointPrefix = VpnRoutePlanner.endpointPrefix(profile.host)
+            val upstreamBypassRoutes = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+                VpnRoutePlanner.routesExcluding(profile.host)
+            } else emptyList()
             require(profile.username.isBlank() == profile.password.isBlank()) { "بيانات مصادقة SOCKS5 غير مكتملة" }
 
             // Verify TCP reachability, SOCKS5 auth and remote-domain CONNECT before
@@ -117,15 +120,14 @@ class GhaderVpnService : VpnService() {
                 .addDnsServer("198.18.0.2")
                 .addAddress("fc00::1", 126)
 
-            // Route the entire browser UID through TUN, excluding only the
+            // Route all device application UIDs through TUN, excluding only the
             // numeric SOCKS server IP so Hev and LocalProxyRelay can reach it
             // without looping. Android 13+ supports a native exclusion prefix;
             // Android 10-12 use the equivalent disjoint CIDR cover.
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 builder.addRoute("0.0.0.0", 0)
                     .addRoute("::", 0)
-                val endpoint = VpnRoutePlanner.endpointPrefix(profile.host)
-                builder.excludeRoute(IpPrefix(endpoint.address, endpoint.prefixLength))
+                builder.excludeRoute(IpPrefix(endpointPrefix.address, endpointPrefix.prefixLength))
             } else {
                 upstreamBypassRoutes.forEach { route ->
                     builder.addRoute(route.address, route.prefixLength)
