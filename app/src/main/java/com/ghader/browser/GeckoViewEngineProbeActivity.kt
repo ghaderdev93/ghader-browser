@@ -145,6 +145,16 @@ class GeckoViewEngineProbeActivity : Activity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        controller?.setHostActive(true)
+    }
+
+    override fun onPause() {
+        controller?.setHostActive(false)
+        super.onPause()
+    }
+
     private fun updateTabCount() {
         val tabs = controller?.allTabs.orEmpty()
         tabsLabel.text = "التبويبات: ${tabs.size}"
