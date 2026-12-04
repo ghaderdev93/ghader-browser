@@ -194,7 +194,7 @@ class MainActivity : Activity() {
             mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) safeBrowsingEnabled = true
             textZoom = getSharedPreferences(PREFS, MODE_PRIVATE).getInt("text_zoom", 100)
-            userAgentString = selectedUserAgent(this@MainActivity, userAgentString)
+            userAgentString = selectedUserAgent(userAgentString)
         }
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, false)
         web.webViewClient = object : WebViewClient() {
@@ -296,6 +296,7 @@ class MainActivity : Activity() {
     private fun showMainMenu() {
         val entries = arrayOf(
             "＋  تبويب جديد",
+            "✨  جلسة نظيفة جديدة",
             "▣  التبويبات وإغلاق التبويب الحالي",
             "☆  المفضلة",
             "◷  سجل التصفح",
@@ -308,16 +309,37 @@ class MainActivity : Activity() {
         AlertDialog.Builder(this).setTitle("GHADER BROWSER").setItems(entries) { _, which ->
             when (which) {
                 0 -> addTab(HOME)
-                1 -> showTabs()
-                2 -> showBookmarks()
-                3 -> showHistory()
-                4 -> showDownloadsInfo()
-                5 -> showClearDataDialog()
-                6 -> showProtection()
-                7 -> showSettings()
-                8 -> finish()
+                1 -> startCleanSession()
+                2 -> showTabs()
+                3 -> showBookmarks()
+                4 -> showHistory()
+                5 -> showDownloadsInfo()
+                6 -> showClearDataDialog()
+                7 -> showProtection()
+                8 -> showSettings()
+                9 -> finish()
             }
         }.setNegativeButton("إغلاق القائمة", null).show()
+    }
+
+    private fun startCleanSession() {
+        AlertDialog.Builder(this)
+            .setTitle("بدء جلسة نظيفة")
+            .setMessage("سيتم إغلاق جميع التبويبات ومسح ملفات تعريف الارتباط وبيانات المواقع والذاكرة المؤقتة لهذا المتصفح، ثم فتح صفحة جديدة. ستخرج من حساباتك المفتوحة. لن يتم تغيير عنوان IP أو ضمان أن تعتبرك المواقع جهازاً جديداً.")
+            .setNegativeButton("إلغاء", null)
+            .setPositiveButton("بدء جلسة جديدة") { _, _ ->
+                tabs.forEach { it.web.stopLoading(); it.web.destroy() }
+                tabs.clear()
+                pageHost.removeAllViews()
+                android.webkit.WebStorage.getInstance().deleteAllData()
+                CookieManager.getInstance().removeAllCookies {
+                    CookieManager.getInstance().flush()
+                    runOnUiThread {
+                        addTab(HOME)
+                        toast("بدأت جلسة تصفح نظيفة")
+                    }
+                }
+            }.show()
     }
 
     private fun showTabs() {
@@ -441,7 +463,7 @@ class MainActivity : Activity() {
             }.setNegativeButton("إلغاء", null).show()
     }
 
-    private fun selectedUserAgent(web: WebView, defaultAgent: String): String {
+    private fun selectedUserAgent(defaultAgent: String): String {
         return when (getSharedPreferences(PREFS, MODE_PRIVATE).getString("user_agent_mode", "mobile")) {
             "desktop" -> defaultAgent.replace(Regex("Android[^;)]*;?\\s*"), "").replace("Mobile ", "")
             "tablet" -> defaultAgent.replace(" Mobile", "")
