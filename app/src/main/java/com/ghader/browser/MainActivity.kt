@@ -207,7 +207,12 @@ class MainActivity : Activity() {
     private fun current(): BrowserTab? = tabs.getOrNull(active)
 
     private fun proxyTrafficBlocked(): Boolean {
-        val vpnReady = getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean("vpn_tunnel_active", false)
+        // A persisted preference alone is not proof that the native tunnel is alive.
+        // Require both the live service health flag and its last persisted health state
+        // before allowing browser navigation through the SOCKS5-only path.
+        val preferences = getSharedPreferences(PREFS, MODE_PRIVATE)
+        val vpnReady = GhaderVpnService.isActive &&
+            preferences.getBoolean("vpn_tunnel_active", false)
         return proxyRequiredButUnavailable ||
             (ProxyProfiles.isRequired(this) && !ProxyProfiles.isRelayReady() && !vpnReady)
     }
