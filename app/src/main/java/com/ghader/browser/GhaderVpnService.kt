@@ -23,8 +23,8 @@ import java.net.Socket
 /**
  * Device VPN tunnel backed by the pinned Hev SOCKS5 engine.
  *
- * The browser UID remains inside the TUN. Only routes to the numeric SOCKS5
- * server IP are excluded, so native UDP/WebRTC and other browser sockets are
+ * All device application UIDs remain inside the TUN. Only routes to the
+ * numeric SOCKS5 server IP are excluded, so other traffic including UDP can be
  * routed through the tunnel while the upstream SOCKS socket avoids recursion.
  * WebView HTTP(S) requests also retain the explicit local proxy relay.
  */
