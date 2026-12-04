@@ -790,7 +790,8 @@ class MainActivity : Activity() {
             "حجم النص داخل المواقع",
             "لغة الواجهة",
             "حذف بيانات التصفح",
-            "الحماية والخصوصية"
+            "الحماية والخصوصية",
+            "اختبار محرك GeckoView (تجريبي)"
         )
         AlertDialog.Builder(this).setTitle("إعدادات Ghader Browser").setItems(options) { _, index ->
             when (index) {
@@ -800,6 +801,7 @@ class MainActivity : Activity() {
                 3 -> chooseLanguage()
                 4 -> showClearDataDialog()
                 5 -> showProtection()
+                6 -> startActivity(Intent(this, GeckoViewEngineProbeActivity::class.java))
             }
         }.setNegativeButton("إغلاق", null).show()
     }
