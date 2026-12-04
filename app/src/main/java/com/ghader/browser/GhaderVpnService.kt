@@ -9,6 +9,7 @@ import android.app.PendingIntent
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.content.pm.PackageManager
+import android.net.IpPrefix
 import android.net.VpnService
 import android.os.Build
 import android.os.Handler
@@ -118,9 +119,17 @@ class GhaderVpnService : VpnService() {
 
             // Route the entire browser UID through TUN, excluding only the
             // numeric SOCKS server IP so Hev and LocalProxyRelay can reach it
-            // without looping. All other TCP/UDP destinations remain tunneled.
-            upstreamBypassRoutes.forEach { route ->
-                builder.addRoute(route.address, route.prefixLength)
+            // without looping. Android 13+ supports a native exclusion prefix;
+            // Android 10-12 use the equivalent disjoint CIDR cover.
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                builder.addRoute("0.0.0.0", 0)
+                    .addRoute("::", 0)
+                val endpoint = VpnRoutePlanner.endpointPrefix(profile.host)
+                builder.excludeRoute(IpPrefix(endpoint.address, endpoint.prefixLength))
+            } else {
+                upstreamBypassRoutes.forEach { route ->
+                    builder.addRoute(route.address, route.prefixLength)
+                }
             }
 
             val established = builder.establish()
