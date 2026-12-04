@@ -796,7 +796,7 @@ class MainActivity : Activity() {
         if (items.isEmpty()) { toast("السجل فارغ"); return }
         val rows = items.map { it.substringAfter("|") + "\n" + it.substringBefore("|") }.toTypedArray()
         AlertDialog.Builder(this).setTitle("سجل التصفح").setItems(rows) { _, index -> navigate(items[index].substringBefore("|")) }
-            .setNeutralButton("مسح السجل") { _, _ -> SecureStorage.remove(this, HISTORY); toast("تم مسح السجل") }
+            .setNeutralButton("مسح السجل") { _, _ -> SecureStorage.remove(this, profileStorageKey(HISTORY)); toast("تم مسح سجل هذا الملف") }
             .setNegativeButton("إغلاق", null).show()
     }
 
@@ -944,8 +944,8 @@ class MainActivity : Activity() {
                 org.mozilla.geckoview.StorageController.ClearFlags.ALL
             ).accept(
                 {
-                    SecureStorage.remove(this, HISTORY)
-                    SecureStorage.remove(this, BOOKMARKS)
+                    SecureStorage.remove(this, profileStorageKey(HISTORY))
+                    SecureStorage.remove(this, profileStorageKey(BOOKMARKS))
                     if (!isFinishing && !isDestroyed) {
                         if (proxyTrafficBlocked()) {
                             toast("حُذفت بيانات المواقع والسجل والمفضلة. التصفح متوقف حتى عودة البروكسي.")
@@ -969,6 +969,12 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun profileStorageKey(base: String): String {
+        val profileId = ProfileContexts.activeId(this)
+        // Preserve legacy metadata under the default profile.
+        return if (profileId == "ghader-profile-default") base else "${base}_${profileId}"
+    }
+
     private fun saveHistory(url: String, title: String) {
         if (url.isBlank() || url == "about:blank") return
         saveUnique(HISTORY, "$url|$title", 100)
@@ -978,11 +984,11 @@ class MainActivity : Activity() {
         val values = readList(key).filterNot { it.substringBefore("|") == value.substringBefore("|") }.toMutableList()
         values.add(value)
         while (values.size > limit) values.removeAt(0)
-        SecureStorage.putString(this, key, JSONArray(values).toString())
+        SecureStorage.putString(this, profileStorageKey(key), JSONArray(values).toString())
     }
 
     private fun readList(key: String): List<String> = try {
-        val array = JSONArray(SecureStorage.getString(this, key, "[]"))
+        val array = JSONArray(SecureStorage.getString(this, profileStorageKey(key), "[]"))
         List(array.length()) { array.getString(it) }
     } catch (_: Exception) { emptyList() }
 
