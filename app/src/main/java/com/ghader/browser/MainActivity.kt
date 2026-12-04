@@ -268,7 +268,7 @@ class MainActivity : Activity() {
                 // resource request initiated by page content.
                 if (!GeckoNavigationPolicy.isAllowed(request.url.toString())) {
                     return WebResourceResponse(
-                        "text/plain", "UTF-8",  blockedResponseStatus(),
+                        "text/plain", "UTF-8",  403,
                         "Blocked by Ghader security policy",
                         mapOf("Cache-Control" to "no-store"),
                         ByteArrayInputStream(ByteArray(0))
