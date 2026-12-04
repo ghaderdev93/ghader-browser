@@ -742,7 +742,7 @@ class MainActivity : Activity() {
             نفق VPN:
             • خدمة Android VpnService بمحرك Hev SOCKS5 متاحة من مدير البروكسي.
             • توجه حركة تطبيقات الجهاز كلها عبر SOCKS5 مع مسارات IPv4 وIPv6 وDNS داخلي، باستثناء IP خادم SOCKS5 لتفادي حلقة التوجيه.
-            • اتصالات WebView تمر عبر وسيط SOCKS5، وبقية اتصالات التطبيق بما فيها UDP تدخل TUN؛ يتطلب تمرير UDP دعماً من مزود SOCKS5.
+            • اتصالات WebView تمر عبر وسيط SOCKS5، وبقية اتصالات التطبيقات على الجهاز، بما فيها UDP، تدخل TUN؛ يتطلب تمرير UDP دعماً من مزود SOCKS5.
             • لا تفعّل Block connections without VPN قبل الاختبار: قد يحجب Lockdown اتصال عنوان خادم SOCKS5 المستثنى من TUN.
             • يتطلب محرك Hev Android 10 أو أحدث. لم يُختبر بعد ميدانياً على جهاز أو مع مزود بروكسي حقيقي.
 
