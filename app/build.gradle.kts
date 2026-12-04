@@ -20,6 +20,13 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "0.1.1"
+
+        // Ghader's target handset is a modern ARM64 Android device.
+        // Excluding unused x86 and 32-bit native GeckoView/Hev libraries
+        // keeps the installable APK substantially smaller.
+        ndk {
+            abiFilters += listOf("arm64-v8a")
+        }
     }
 
     compileOptions {
@@ -63,7 +70,7 @@ val downloadHevTunnelAar by tasks.registering {
 dependencies {
     implementation(files(hevTunnelAar))
     implementation("androidx.webkit:webkit:1.12.1")
-    // Current GeckoView stable candidate; still a non-launcher probe until proxy and isolation gates pass.
+    // GeckoView remains a non-launcher probe until routing and device acceptance gates pass.
     implementation("org.mozilla.geckoview:geckoview:161.0.20261130185826")
     testImplementation("junit:junit:4.13.2")
 }
