@@ -75,7 +75,7 @@ jobs:
           stable_json="$(curl --fail --silent --show-error 'https://versionhistory.googleapis.com/v1/chrome/platforms/android/channels/stable/versions?order_by=version%20desc&pageSize=1')"
           stable_version="$(jq -r '.versions[0].version // empty' <<< "$stable_json")"
           stable_major="${stable_version%%.*}"
-          candidate_major="${release_file%%.*}"
+          candidate_major="${release_marker%%.*}"
           [[ "$stable_major" =~ ^[0-9]+$ && "$candidate_major" =~ ^[0-9]+$ ]]
           major_gap="$((stable_major - candidate_major))"
           echo "Chrome Android Stable: $stable_version"
