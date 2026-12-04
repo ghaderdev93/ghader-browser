@@ -37,6 +37,7 @@ class GhaderVpnService : VpnService() {
     }
 
     private var tunInterface: ParcelFileDescriptor? = null
+    private var configFile: File? = null
     private var nativeStarted = false
     private val healthHandler = Handler(Looper.getMainLooper())
     private val healthCheck: Runnable = object : Runnable {
@@ -130,8 +131,13 @@ class GhaderVpnService : VpnService() {
                 .putBoolean("vpn_tunnel_present", true)
                 .apply()
 
+            // The native engine needs a YAML file. Create it with MODE_PRIVATE so
+            // proxy credentials are readable only by this app's Linux UID.
             val config = File(cacheDir, "ghader-hev-socks5.yml")
-            config.writeText(buildConfig(profile), Charsets.UTF_8)
+            configFile = config
+            openFileOutput(config.name, MODE_PRIVATE).bufferedWriter(Charsets.UTF_8).use {
+                it.write(buildConfig(profile))
+            }
 
             if (stopRequested) throw IllegalStateException("تم طلب إيقاف VPN")
             val started = TProxyService.TProxyStartService(config.absolutePath, tunInterface!!.fd)
@@ -250,6 +256,10 @@ class GhaderVpnService : VpnService() {
         nativeStarted = false
         runCatching { tunInterface?.close() }
         tunInterface = null
+        // Remove the temporary plaintext config (which contains SOCKS credentials)
+        // after the native engine has been stopped and its TUN descriptor closed.
+        runCatching { configFile?.delete() }
+        configFile = null
         isActive = false
         getSharedPreferences("ghader_browser_settings", MODE_PRIVATE).edit()
             .putBoolean("vpn_tunnel_active", false)
