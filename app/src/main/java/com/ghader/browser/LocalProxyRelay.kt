@@ -81,33 +81,29 @@ internal class LocalProxyRelay(private val profile: ProxyProfile) : Closeable {
     }
 
     private fun connectUpstream(): Socket {
-        val socket = if (profile.type == "HTTPS") {
-            SSLSocketFactory.getDefault().createSocket() as javax.net.ssl.SSLSocket
-        } else {
-            Socket()
-        }
+        val rawSocket = Socket()
         try {
-            socket.connect(java.net.InetSocketAddress(profile.host, profile.port), 12_000)
-            socket.soTimeout = 12_000
-            if (socket is javax.net.ssl.SSLSocket) {
-                val parameters = socket.sslParameters
-                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.N) {
-                    parameters.endpointIdentificationAlgorithm = "HTTPS"
-                    if (profile.host.any { it.isLetter() } && !profile.host.contains(":")) {
-                        parameters.serverNames = listOf(javax.net.ssl.SNIHostName(profile.host))
-                    }
-                    socket.sslParameters = parameters
-                    socket.startHandshake()
-                } else {
-                    socket.startHandshake()
-                    val verified = javax.net.ssl.HttpsURLConnection.getDefaultHostnameVerifier()
-                        .verify(profile.host, socket.session)
-                    if (!verified) throw javax.net.ssl.SSLPeerUnverifiedException("HTTPS proxy hostname verification failed")
-                }
+            rawSocket.connect(java.net.InetSocketAddress(profile.host, profile.port), 12_000)
+            rawSocket.soTimeout = 12_000
+            if (profile.type != "HTTPS") return rawSocket
+
+            // Layer TLS over an already-connected socket while explicitly setting
+            // the proxy hostname as peerHost. This makes HTTPS endpoint identity
+            // verification reliable instead of relying on a host-less SSLSocket.
+            val tlsSocket = SSLSocketFactory.getDefault().createSocket(
+                rawSocket, profile.host, profile.port, true
+            ) as javax.net.ssl.SSLSocket
+            tlsSocket.soTimeout = 12_000
+            val parameters = tlsSocket.sslParameters
+            parameters.endpointIdentificationAlgorithm = "HTTPS"
+            if (profile.host.any { it.isLetter() } && !profile.host.contains(":")) {
+                parameters.serverNames = listOf(javax.net.ssl.SNIHostName(profile.host))
             }
-            return socket
+            tlsSocket.sslParameters = parameters
+            tlsSocket.startHandshake()
+            return tlsSocket
         } catch (error: Exception) {
-            runCatching { socket.close() }
+            runCatching { rawSocket.close() }
             throw error
         }
     }
