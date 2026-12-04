@@ -53,6 +53,30 @@ class ProxyTrafficPolicyTest {
         )
     }
 
+    @Test fun missingRequiredProfileFailsClosedEvenIfLegacyRelayLooksReady() {
+        assertTrue(
+            ProxyTrafficPolicy.isBlocked(
+                proxyRequired = true,
+                profileType = null,
+                relayReady = true,
+                vpnReady = false,
+                unavailable = false
+            )
+        )
+    }
+
+    @Test fun unsupportedRequiredProfileFailsClosed() {
+        assertTrue(
+            ProxyTrafficPolicy.isBlocked(
+                proxyRequired = true,
+                profileType = "UNKNOWN",
+                relayReady = true,
+                vpnReady = true,
+                unavailable = false
+            )
+        )
+    }
+
     @Test fun directModeIsAllowedUnlessExplicitlyUnavailable() {
         assertFalse(
             ProxyTrafficPolicy.isBlocked(
