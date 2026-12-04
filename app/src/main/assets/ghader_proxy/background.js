@@ -1,17 +1,25 @@
 /*
  * Ghader built-in proxy controller.
- * No credentials are written to extension storage or logs.
- * Required mode starts blocked and remains blocked if native messaging disconnects.
+ * Credentials remain in memory only and are never written to extension storage or logs.
+ * Required mode starts with a loopback blackhole and never uses proxy failover.
  */
 "use strict";
 
 const NATIVE_APP = "ghader";
-const BLACKHOLE = {
+const BLACKHOLE_PROXY = {
   type: "socks",
   host: "127.0.0.1",
   port: 9,
   proxyDNS: true
 };
+const BLACKHOLE_SETTINGS = {
+  proxyType: "manual",
+  socks: "127.0.0.1:9",
+  socksVersion: 5,
+  proxyDNS: true,
+  passthrough: ""
+};
+const DIRECT_SETTINGS = { proxyType: "none" };
 
 let mode = "required";
 let profile = null;
@@ -29,9 +37,7 @@ function validProfile(value) {
 }
 
 function chooseProxy() {
-  if (mode === "direct") {
-    return { type: "direct" };
-  }
+  if (mode === "direct") return { type: "direct" };
 
   if (mode === "proxy" && profile) {
     const proxy = {
@@ -44,29 +50,42 @@ function chooseProxy() {
       proxy.username = profile.username;
       proxy.password = profile.password;
     }
-    // The trailing null explicitly prevents fallback to browser/system proxies.
+    // A trailing null prevents fallback to browser/system proxy settings.
     return [proxy, null];
   }
 
-  // Fail closed when there is no valid profile or the app/native port is gone.
-  return [BLACKHOLE, null];
+  return [BLACKHOLE_PROXY, null];
 }
 
 browser.proxy.onRequest.addListener(chooseProxy, { urls: ["<all_urls>"] });
 browser.proxy.onError.addListener(() => {
-  // Do not log request URLs, proxy hosts, or credentials.
+  // Never log URLs, proxy endpoints, or credentials.
 });
 
-function applyNativeConfig(message) {
-  if (!message || typeof message !== "object") return false;
+async function setBlackhole() {
+  await browser.proxy.settings.set({ value: BLACKHOLE_SETTINGS });
+}
+
+async function applyNativeConfig(message) {
+  if (!message || typeof message !== "object") {
+    mode = "required";
+    profile = null;
+    await setBlackhole();
+    return false;
+  }
 
   if (message.mode === "direct") {
-    mode = "direct";
+    mode = "required";
     profile = null;
+    await browser.proxy.settings.set({ value: DIRECT_SETTINGS });
+    mode = "direct";
     return true;
   }
 
   if (message.mode === "proxy" && validProfile(message.profile)) {
+    mode = "required";
+    profile = null;
+    await setBlackhole();
     profile = {
       host: message.profile.host.trim(),
       port: message.profile.port,
@@ -77,27 +96,43 @@ function applyNativeConfig(message) {
     return true;
   }
 
-  // Any malformed or unsupported state stays blocked.
   mode = "required";
   profile = null;
+  await setBlackhole();
   return false;
 }
 
-try {
+async function startNativeBridge() {
+  // Establish a fail-closed browser-wide default before accepting any profile.
+  await setBlackhole();
   nativePort = browser.runtime.connectNative(NATIVE_APP);
-  nativePort.onMessage.addListener((message) => {
-    if (message && message.type === "configure") {
-      const ok = applyNativeConfig(message);
-      nativePort.postMessage({ type: "configured", mode: mode, accepted: ok });
+  nativePort.onMessage.addListener(async (message) => {
+    if (!message || message.type !== "configure") return;
+    let accepted = false;
+    try {
+      accepted = await applyNativeConfig(message);
+    } catch (_error) {
+      mode = "required";
+      profile = null;
+      try { await setBlackhole(); } catch (_ignored) {}
     }
+    nativePort.postMessage({
+      type: "configured",
+      mode: mode,
+      accepted: accepted
+    });
   });
   nativePort.onDisconnect.addListener(() => {
     nativePort = null;
     mode = "required";
     profile = null;
+    setBlackhole().catch(() => {});
   });
   nativePort.postMessage({ type: "ready" });
-} catch (_error) {
+}
+
+startNativeBridge().catch(() => {
   mode = "required";
   profile = null;
-}
+  // If the browser-level blackhole cannot be installed, do not start the bridge.
+});
