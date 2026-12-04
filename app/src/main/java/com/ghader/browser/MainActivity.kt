@@ -188,9 +188,9 @@ class MainActivity : Activity() {
             setPadding(dp(4), dp(8), dp(4), dp(8))
             background = rounded(NAVY, 18)
         }
-        bottom.addView(bottomItem("‹", "رجوع") { current()?.web?.let { if (it.canGoBack()) it.goBack() } }, LinearLayout.LayoutParams(0, dp(54), 1f))
-        bottom.addView(bottomItem("›", "تقدم") { current()?.web?.let { if (it.canGoForward()) it.goForward() } }, LinearLayout.LayoutParams(0, dp(54), 1f))
-        bottom.addView(bottomItem("↻", "تحديث") { current()?.web?.reload() }, LinearLayout.LayoutParams(0, dp(54), 1f))
+        bottom.addView(bottomItem("‹", "رجوع") { withAvailableProxy { current()?.web?.let { if (it.canGoBack()) it.goBack() } } }, LinearLayout.LayoutParams(0, dp(54), 1f))
+        bottom.addView(bottomItem("›", "تقدم") { withAvailableProxy { current()?.web?.let { if (it.canGoForward()) it.goForward() } } }, LinearLayout.LayoutParams(0, dp(54), 1f))
+        bottom.addView(bottomItem("↻", "تحديث") { withAvailableProxy { current()?.web?.reload() } }, LinearLayout.LayoutParams(0, dp(54), 1f))
         bottom.addView(bottomItem("▢", "التبويبات") { showTabs() }, LinearLayout.LayoutParams(0, dp(54), 1f))
         tabCount = label("1", 10f, ACCENT, true).apply { gravity = Gravity.CENTER }
         bottom.addView(tabCount, LinearLayout.LayoutParams(dp(18), dp(20)))
@@ -207,6 +207,14 @@ class MainActivity : Activity() {
     }
 
     private fun current(): BrowserTab? = tabs.getOrNull(active)
+
+    private fun withAvailableProxy(action: () -> Unit) {
+        if (proxyRequiredButUnavailable) {
+            toast("تم منع الاتصال: البروكسي غير متاح. أصلحه أو افصله يدوياً.")
+            return
+        }
+        action()
+    }
 
     private fun addTab(url: String) {
         if (proxyRequiredButUnavailable) {
@@ -674,7 +682,7 @@ class MainActivity : Activity() {
 
     private fun closeCurrentTab() {
         if (tabs.size <= 1) {
-            current()?.web?.loadUrl(HOME)
+            withAvailableProxy { current()?.web?.loadUrl(HOME) }
             return
         }
         val removed = tabs.removeAt(active)
@@ -843,7 +851,7 @@ class MainActivity : Activity() {
         CookieManager.getInstance().removeAllCookies {
             CookieManager.getInstance().flush()
             runOnUiThread {
-                current()?.let { it.url = HOME; it.title = "الصفحة الرئيسية"; it.web.loadUrl(HOME) }
+                withAvailableProxy { current()?.let { it.url = HOME; it.title = "الصفحة الرئيسية"; it.web.loadUrl(HOME) } }
                 toast("اكتمل حذف بيانات التصفح")
             }
         }
@@ -870,6 +878,10 @@ class MainActivity : Activity() {
 
     @Deprecated("Deprecated in Android")
     override fun onBackPressed() {
+        if (proxyRequiredButUnavailable) {
+            toast("تم منع الاتصال: البروكسي غير متاح. أصلحه أو افصله يدوياً.")
+            return
+        }
         val web = current()?.web
         if (web?.canGoBack() == true) web.goBack() else if (tabs.size > 1) closeCurrentTab() else super.onBackPressed()
     }
