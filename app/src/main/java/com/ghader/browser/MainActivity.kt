@@ -814,8 +814,9 @@ class MainActivity : Activity() {
             proxy == null && !ProxyProfiles.isRequired(this) -> "وضع الاتصال المباشر محدد"
             proxy == null -> "البروكسي مطلوب لكن لا يوجد ملف نشط؛ التصفح محجوب"
             proxy.type != "SOCKS5" -> "الملف ${proxy.name} ليس SOCKS5؛ نفق VPN الحالي لا يدعمه"
-            getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean("vpn_tunnel_active", false) ->
-                "ملف SOCKS5 ${proxy.name} محفوظ؛ خدمة VPN تعلن أن النفق نشط"
+            GhaderVpnService.isActive &&
+                getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean("vpn_tunnel_active", false) ->
+                "ملف SOCKS5 ${proxy.name} محفوظ؛ محرك VPN يعمل حالياً وتم تأكيد نشاط النفق"
             else -> "ملف SOCKS5 ${proxy.name} محفوظ؛ لا يوجد تأكيد على نشاط النفق حالياً"
         }
         val message = """
