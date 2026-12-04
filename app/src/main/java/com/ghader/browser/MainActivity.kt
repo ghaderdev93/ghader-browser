@@ -78,13 +78,9 @@ class MainActivity : Activity() {
         val savedProxy = ProxyProfiles.active(this)
         if (savedProxy != null) {
             proxyRequiredButUnavailable = true
-            ProxyProfiles.activate(this, savedProxy) { error ->
-                if (error == null) {
-                    proxyRequiredButUnavailable = false
-                    addTab(HOME)
-                } else {
-                    toast("تعذّر تشغيل البروكسي المحفوظ؛ تم منع فتح المواقع باتصال مباشر")
-                }
+            ProxyProfiles.activateForVpn(this, savedProxy) { error ->
+                if (error == null) requestVpnPermissionAndStart()
+                else toast("تعذّر تجهيز ملف SOCKS5؛ بقي التصفح محجوباً: " + error)
             }
         } else if (ProxyProfiles.isRequired(this)) {
             proxyRequiredButUnavailable = true
@@ -210,8 +206,11 @@ class MainActivity : Activity() {
 
     private fun current(): BrowserTab? = tabs.getOrNull(active)
 
-    private fun proxyTrafficBlocked(): Boolean =
-        proxyRequiredButUnavailable || (ProxyProfiles.isRequired(this) && !ProxyProfiles.isRelayReady())
+    private fun proxyTrafficBlocked(): Boolean {
+        val vpnReady = getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean("vpn_tunnel_active", false)
+        return proxyRequiredButUnavailable ||
+            (ProxyProfiles.isRequired(this) && !ProxyProfiles.isRelayReady() && !vpnReady)
+    }
 
     private fun blockedProxyResponse(): WebResourceResponse = WebResourceResponse(
         "text/plain", "UTF-8", 503, "Proxy unavailable",
@@ -428,12 +427,7 @@ class MainActivity : Activity() {
                     else -> {
                         proxyRequiredButUnavailable = true
                         tabs.forEach { it.web.stopLoading() }
-                        ProxyProfiles.activate(this, profiles[index]) { error ->
-                            if (error == null) {
-                                proxyRequiredButUnavailable = false
-                                toast("تم الاتصال — التصفح عبر SOCKS5 فقط، وإذا انقطع يتوقف الاتصال")
-                            } else toast("تم منع التصفح المباشر حتى إصلاح البروكسي: " + error)
-                        }
+                        activateVpnProfile(profiles[index])
                     }
                 }
             }
@@ -442,11 +436,48 @@ class MainActivity : Activity() {
                 if (active == null) toast("أضف بروكسي وفعّله أولاً") else testProxy(active)
             }
             .setPositiveButton("تصفح عادي بدون بروكسي") { _, _ ->
-                ProxyProfiles.disconnect(this) { error ->
-                    if (error == null) { proxyRequiredButUnavailable = false; toast("تم فصل البروكسي") } else toast(error)
-                }
+                stopVpnAndDisconnect()
             }
             .setNegativeButton("إغلاق", null).show()
+    }
+
+
+    private fun activateVpnProfile(profile: ProxyProfile) {
+        proxyRequiredButUnavailable = true
+        tabs.forEach { it.web.stopLoading() }
+        ProxyProfiles.activateForVpn(this, profile) { error ->
+            if (error != null) {
+                toast("تم حجب التصفح؛ تعذّر تجهيز VPN: " + error)
+            } else {
+                requestVpnPermissionAndStart()
+            }
+        }
+    }
+
+    private fun stopVpnAndDisconnect() {
+        stopGhaderVpn()
+        val handler = Handler(Looper.getMainLooper())
+        val deadline = android.os.SystemClock.uptimeMillis() + 8_000
+        val poll = object : Runnable {
+            override fun run() {
+                val present = getSharedPreferences(PREFS, MODE_PRIVATE)
+                    .getBoolean("vpn_tunnel_present", false)
+                if (!present) {
+                    ProxyProfiles.disconnect(this@MainActivity) { error ->
+                        if (error == null) {
+                            proxyRequiredButUnavailable = false
+                            if (tabs.isEmpty()) addTab(HOME)
+                            toast("تم فصل VPN والبروكسي؛ التصفح العادي متاح")
+                        } else toast(error)
+                    }
+                } else if (android.os.SystemClock.uptimeMillis() < deadline) {
+                    handler.postDelayed(this, 150)
+                } else {
+                    toast("لم يتأكد إيقاف VPN؛ أبقينا الاتصال محجوباً")
+                }
+            }
+        }
+        handler.post(poll)
     }
 
     private fun requestVpnPermissionAndStart() {
@@ -495,9 +526,33 @@ class MainActivity : Activity() {
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent) else startService(intent)
             toast("جارٍ تشغيل نفق SOCKS5 VPN…")
+            awaitVpnReady()
         } catch (error: Exception) {
             toast("تعذّر بدء خدمة VPN: ${error.message ?: "خطأ غير معروف"}")
         }
+    }
+
+
+    private fun awaitVpnReady() {
+        val handler = Handler(Looper.getMainLooper())
+        val deadline = android.os.SystemClock.uptimeMillis() + 30_000
+        val poll = object : Runnable {
+            override fun run() {
+                val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
+                if (prefs.getBoolean("vpn_tunnel_active", false)) {
+                    proxyRequiredButUnavailable = false
+                    if (tabs.isEmpty()) addTab(HOME)
+                    else toast("نفق SOCKS5 جاهز — التصفح يمر عبر VPN الخاص بغدير")
+                } else {
+                    val error = prefs.getString("vpn_tunnel_error", null)
+                    if (!error.isNullOrBlank() || android.os.SystemClock.uptimeMillis() >= deadline) {
+                        proxyRequiredButUnavailable = true
+                        toast("لم يثبت تشغيل نفق SOCKS5؛ بقي التصفح محجوباً. " + (error ?: "انتهت مهلة الانتظار"))
+                    } else handler.postDelayed(this, 250)
+                }
+            }
+        }
+        handler.post(poll)
     }
 
     private fun stopGhaderVpn() {
@@ -596,12 +651,7 @@ class MainActivity : Activity() {
                     return@setOnClickListener
                 }
                 proxyRequiredButUnavailable = true
-                ProxyProfiles.activate(this, profile) { error ->
-                    if (error == null) {
-                        proxyRequiredButUnavailable = false
-                        toast("تم حفظ البروكسي وتفعيله")
-                    } else toast("تم منع التصفح المباشر حتى إصلاح البروكسي: " + error)
-                }
+                activateVpnProfile(profile)
                 dialog.dismiss()
             }
         }
