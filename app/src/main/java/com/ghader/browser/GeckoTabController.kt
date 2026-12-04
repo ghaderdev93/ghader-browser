@@ -54,6 +54,7 @@ internal class GeckoTabController(
 
     fun createTab(initialUrl: String? = null, select: Boolean = true): Tab {
         check(!destroyed) { "GeckoTabController has been destroyed" }
+        check(networkAllowed()) { "Browser network is blocked until the required proxy is ready" }
         // Reject invalid initial destinations before allocating/opening a session.
         // This avoids leaving an unmanaged blank tab after a failed first navigation.
         val firstUrl = initialUrl?.trim()
@@ -258,7 +259,7 @@ internal class GeckoTabController(
         view.releaseSession()
         view.setSession(tab.session)
         activeId = tab.id
-        runCatching { tab.session.setActive(hostActive) }
+        runCatching { tab.session.setActive(hostActive && networkAllowed()) }
         onActiveTabChanged?.invoke(tab)
     }
 }
