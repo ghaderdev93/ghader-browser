@@ -2,7 +2,7 @@ name: Ghader GeckoView Browser Build
 
 on:
   push:
-    branches: [ geckoview-engine-migration ]
+    branches: [ cromite-engine-migration, geckoview-engine-migration ]
   pull_request:
     branches: [ cromite-engine-migration ]
   workflow_dispatch:
