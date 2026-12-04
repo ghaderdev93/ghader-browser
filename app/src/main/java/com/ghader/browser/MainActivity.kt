@@ -19,6 +19,7 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.webkit.URLUtil
 import android.widget.Button
 import android.widget.EditText
 import android.widget.FrameLayout
@@ -188,23 +189,37 @@ class MainActivity : Activity() {
                 tabs.firstOrNull { it.web === view }?.title = title ?: "علامة تبويب"
             }
         }
-        web.setDownloadListener(DownloadListener { downloadUrl, userAgent, _, mimeType, _ ->
+        web.setDownloadListener(DownloadListener { downloadUrl, userAgent, contentDisposition, mimeType, _ ->
             val downloadUri = runCatching { Uri.parse(downloadUrl) }.getOrNull()
-            if (downloadUri?.scheme != "https") {
-                Toast.makeText(this, "تم حظر تنزيل غير مشفر", Toast.LENGTH_SHORT).show()
+            if (downloadUri?.scheme != "https" || downloadUri.host.isNullOrBlank()) {
+                Toast.makeText(this, "تم حظر تنزيل غير مشفر أو غير صالح", Toast.LENGTH_SHORT).show()
                 return@DownloadListener
             }
-            try {
-                val request = DownloadManager.Request(downloadUri)
-                    .setMimeType(mimeType)
-                    .addRequestHeader("User-Agent", userAgent)
-                    .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-                    .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "ghader-" + System.currentTimeMillis())
-                (getSystemService(DOWNLOAD_SERVICE) as DownloadManager).enqueue(request)
-                Toast.makeText(this, "بدأ التنزيل", Toast.LENGTH_SHORT).show()
-            } catch (_: Exception) {
-                Toast.makeText(this, "تعذّر بدء التنزيل", Toast.LENGTH_SHORT).show()
-            }
+            val suggestedName = URLUtil.guessFileName(downloadUrl, contentDisposition, mimeType)
+                .replace(Regex("[\\\\/:*?\\"<>|]"), "_")
+                .take(120)
+                .ifBlank { "download-${System.currentTimeMillis()}" }
+            val typeLabel = mimeType?.takeIf { it.isNotBlank() } ?: "نوع الملف غير معروف"
+            AlertDialog.Builder(this)
+                .setTitle("تأكيد التنزيل")
+                .setMessage("الملف: $suggestedName\\nالنوع: $typeLabel\\nالمصدر: ${downloadUri.host}\\n\\nلا تفتح الملفات التي لا تثق بمصدرها.")
+                .setNegativeButton("إلغاء", null)
+                .setPositiveButton("تنزيل") { _, _ ->
+                    try {
+                        val request = DownloadManager.Request(downloadUri)
+                            .setTitle(suggestedName)
+                            .setDescription("تنزيل بواسطة متصفح غدير")
+                            .setMimeType(mimeType)
+                            .addRequestHeader("User-Agent", userAgent)
+                            .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                            .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, suggestedName)
+                        (getSystemService(DOWNLOAD_SERVICE) as DownloadManager).enqueue(request)
+                        Toast.makeText(this, "بدأ التنزيل", Toast.LENGTH_SHORT).show()
+                    } catch (_: Exception) {
+                        Toast.makeText(this, "تعذّر بدء التنزيل", Toast.LENGTH_SHORT).show()
+                    }
+                }
+                .show()
         })
         tabs.add(BrowserTab(web))
         active = tabs.lastIndex
