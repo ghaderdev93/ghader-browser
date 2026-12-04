@@ -1,0 +1,62 @@
+name: GeckoView Engine Probe
+
+on:
+  push:
+    branches: [ geckoview-engine-migration ]
+  pull_request:
+    branches: [ cromite-engine-migration ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-geckoview-probe:
+    name: Resolve GeckoView and build Android probe
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+
+      - name: Install Android SDK packages
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Build and test GeckoView integration probe
+        run: gradle --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
+
+      - name: Upload GeckoView probe APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: ghader-geckoview-engine-probe-debug
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: State build scope
+        if: always()
+        shell: bash
+        run: |
+          {
+            echo "## GeckoView probe build"
+            echo
+            echo "This APK contains the pinned Mozilla GeckoView library and an isolated, non-launcher engine probe activity."
+            echo "The existing launcher remains the legacy WebView screen. This artifact is not yet a production GeckoView browser."
+            echo "SOCKS5 authentication, remote DNS, browser-only fail-closed routing, profile isolation, downloads, private mode, and UI migration are not certified by this build."
+          } >> "$GITHUB_STEP_SUMMARY"
