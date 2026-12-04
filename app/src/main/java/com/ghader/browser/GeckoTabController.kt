@@ -63,6 +63,8 @@ internal class GeckoTabController(
         session.progressDelegate = object : GeckoSession.ProgressDelegate {
             override fun onPageStart(session: GeckoSession, url: String) {
                 val owner = tabs.values.firstOrNull { it.session === session } ?: return
+                owner.url = url
+                onTabMetadataChanged?.invoke(owner)
                 onTabLoadProgress?.invoke(owner, 0)
             }
 
@@ -73,6 +75,7 @@ internal class GeckoTabController(
 
             override fun onPageStop(session: GeckoSession, success: Boolean) {
                 val owner = tabs.values.firstOrNull { it.session === session } ?: return
+                onTabLoadProgress?.invoke(owner, 100)
                 onTabLoadFinished?.invoke(owner, success)
             }
         }
