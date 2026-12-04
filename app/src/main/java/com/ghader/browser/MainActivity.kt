@@ -927,7 +927,7 @@ class MainActivity : Activity() {
 
     private fun showClearDataDialog() {
         AlertDialog.Builder(this).setTitle("حذف بيانات التصفح")
-            .setMessage("سيتم إغلاق جميع التبويبات ثم حذف سجل التصفح والمفضلة وملفات تعريف الارتباط وتخزين المواقع وبيانات المواقع المؤقتة والصلاحيات من GeckoView.")
+            .setMessage("سيتم إغلاق جميع التبويبات ثم حذف سجل التصفح والمفضلة وبيانات المواقع وملفات الارتباط لكل ملفات التصفح. محرك GeckoView الحالي يستخدم مخزناً مشتركاً للمسح، لذلك يشمل الحذف جميع الملفات.")
             .setNegativeButton("إلغاء", null)
             .setPositiveButton("حذف الآن") { _, _ -> clearBrowsingData() }.show()
     }
@@ -944,8 +944,13 @@ class MainActivity : Activity() {
                 org.mozilla.geckoview.StorageController.ClearFlags.ALL
             ).accept(
                 {
-                    SecureStorage.remove(this, profileStorageKey(HISTORY))
-                    SecureStorage.remove(this, profileStorageKey(BOOKMARKS))
+                    // GeckoView uses one process-wide Runtime here, so ClearFlags.ALL
+                    // clears site storage for every profile; clear matching metadata too.
+                    ProfileContexts.load(this).forEach { profile ->
+                        val suffix = if (profile.id == "ghader-profile-default") "" else "_${profile.id}"
+                        SecureStorage.remove(this, "${HISTORY}${suffix}")
+                        SecureStorage.remove(this, "${BOOKMARKS}${suffix}")
+                    }
                     if (!isFinishing && !isDestroyed) {
                         if (proxyTrafficBlocked()) {
                             toast("حُذفت بيانات المواقع والسجل والمفضلة. التصفح متوقف حتى عودة البروكسي.")
