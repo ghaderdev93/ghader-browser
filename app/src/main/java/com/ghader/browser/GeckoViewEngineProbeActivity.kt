@@ -14,7 +14,6 @@ import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
-import org.mozilla.geckoview.GeckoRuntime
 import org.mozilla.geckoview.GeckoView
 
 /**
@@ -30,7 +29,6 @@ class GeckoViewEngineProbeActivity : Activity() {
     }
 
     private val handler = Handler(Looper.getMainLooper())
-    private var runtime: GeckoRuntime? = null
     private var controller: GeckoTabController? = null
     private lateinit var address: EditText
     private lateinit var status: TextView
@@ -121,9 +119,7 @@ class GeckoViewEngineProbeActivity : Activity() {
         setContentView(root)
 
         try {
-            val engine = GeckoRuntime.create(this)
-            runtime = engine
-            val tabs = GeckoTabController(engine, view)
+            val tabs = GeckoTabController(GhaderGeckoRuntime.get(this), view)
             controller = tabs
             tabs.onActiveTabChanged = { tab ->
                 address.setText(tab?.url?.takeIf { it != "about:blank" } ?: HOME)
@@ -297,7 +293,6 @@ class GeckoViewEngineProbeActivity : Activity() {
         handler.removeCallbacksAndMessages(null)
         controller?.destroy()
         controller = null
-        runtime = null
         super.onDestroy()
     }
 }
