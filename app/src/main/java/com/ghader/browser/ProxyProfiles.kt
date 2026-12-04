@@ -67,7 +67,7 @@ internal object ProxyProfiles {
             else -> "${profile.host}:${profile.port}"
         }
         try {
-            val config = ProxyConfig.Builder().addProxyRule(url).build()
+            val config = ProxyConfig.Builder().removeImplicitRules().addProxyRule(url).build()
             ProxyController.getInstance().setProxyOverride(config, proxyMainExecutor, Runnable {
                 context.getSharedPreferences("ghader_browser_settings", Context.MODE_PRIVATE)
                     .edit().putString(ACTIVE_KEY, profile.name).apply()
