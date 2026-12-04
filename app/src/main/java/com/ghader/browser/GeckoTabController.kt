@@ -43,9 +43,9 @@ internal class GeckoTabController(
         val session = GeckoSession()
         val tab = Tab(id = nextId++, session = session)
         session.contentDelegate = object : GeckoSession.ContentDelegate {
-            override fun onTitleChange(session: GeckoSession, title: String) {
+            override fun onTitleChange(session: GeckoSession, title: String?) {
                 val owner = tabs.values.firstOrNull { it.session === session } ?: return
-                owner.title = title.ifBlank { "صفحة بدون عنوان" }
+                owner.title = title?.takeIf { it.isNotBlank() } ?: "صفحة بدون عنوان"
                 onTabMetadataChanged?.invoke(owner)
             }
         }
