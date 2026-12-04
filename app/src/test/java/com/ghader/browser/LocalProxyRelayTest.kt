@@ -213,4 +213,53 @@ class LocalProxyRelayTest {
         assertEquals(null, upstreamFailure.get())
     }
 
+    @Test fun socks5ConnectRejectionReturnsBadGatewayWithoutDirectFallback() {
+        val upstreamServer = ServerSocket(0)
+        val upstreamFailure = AtomicReference<Throwable?>(null)
+        val upstreamThread = Thread {
+            try {
+                upstreamServer.accept().use { upstream ->
+                    val input = java.io.DataInputStream(upstream.getInputStream())
+                    val output = java.io.DataOutputStream(upstream.getOutputStream())
+                    assertEquals(5, input.readUnsignedByte())
+                    val methods = ByteArray(input.readUnsignedByte()); input.readFully(methods)
+                    output.write(byteArrayOf(5, 0)); output.flush()
+                    assertEquals(5, input.readUnsignedByte())
+                    assertEquals(1, input.readUnsignedByte())
+                    assertEquals(0, input.readUnsignedByte())
+                    assertEquals(3, input.readUnsignedByte())
+                    val host = ByteArray(input.readUnsignedByte()); input.readFully(host)
+                    input.readUnsignedShort()
+                    output.write(byteArrayOf(5, 5, 0, 1, 0, 0, 0, 0, 0, 0))
+                    output.flush()
+                }
+            } catch (error: Throwable) {
+                upstreamFailure.set(error)
+            }
+        }
+        upstreamThread.start()
+        val relay = LocalProxyRelay(
+            ProxyProfile("socks-reject", "127.0.0.1", upstreamServer.localPort, "SOCKS5", "", "")
+        )
+        relay.start()
+        try {
+            Socket("127.0.0.1", relay.port).use { client ->
+                client.soTimeout = 5_000
+                client.getOutputStream().write(
+                    "CONNECT reject.example:443 HTTP/1.1\\r\\nHost: reject.example:443\\r\\n\\r\\n"
+                        .toByteArray(StandardCharsets.ISO_8859_1)
+                )
+                client.getOutputStream().flush()
+                val response = ProxyProtocol.readHeader(client.getInputStream())!!
+                    .toString(StandardCharsets.ISO_8859_1)
+                assertTrue(response.startsWith("HTTP/1.1 502 Bad Gateway"))
+            }
+        } finally {
+            relay.close()
+            upstreamServer.close()
+            upstreamThread.join(5_000)
+        }
+        assertEquals(null, upstreamFailure.get())
+    }
+
 }
