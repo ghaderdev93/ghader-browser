@@ -25,17 +25,19 @@ The interface must look and behave like a polished, production-grade modern mobi
 - Do not ship placeholder pages, emoji-based navigation, inconsistent icon sets, debug-looking forms, or a visual mockup in place of working browser features.
 - UI review on real Android phone sizes, both languages and themes, is a mandatory release gate.
 
-## Pinned upstream starting point
+## Provisional upstream candidate — NOT APPROVED FOR A SECURITY RELEASE
 
 - Upstream: https://github.com/uazo/cromite
-- Upstream branch: master
-- Cromite release base recorded in `build/RELEASE`: `153.0.8010.37`
+- Upstream branch inspected: `master`
+- The upstream `build/RELEASE` file currently records `153.0.8010.37`.
+- Upstream issue #3144 reports Chromium `159.0.8154.59`, but its report is for a Windows release and does not prove that a matching Android Cromite patch set/build image is ready.
+- Upstream issue #3143 is an open community-maintenance/security concern. Its claims are not independently verified here, but they are a reason not to treat the old base as security-approved.
 - Build configuration: `build/cromite.gn_args`
-- Patch order: `build/patches/cromite_patches_list.txt`
 - Official build instructions: `docs/HOW_TO_BUILD.md`
-- Official build workflow: `.github/workflows/build_cromite.yaml`
 
-The upstream project already carries an Android proxy-configuration patch (`Add-a-proxy-configuration-page.patch`) exposing `chrome://proxy` and proxy settings. This is a useful native starting point, but it does not by itself satisfy Ghader's SOCKS5 authentication, connection diagnostics, or fail-closed requirements.
+**Gate:** before importing Chromium or producing an APK, verify an Android-compatible Cromite release, its exact Chromium commit, ordered patch list, matching Docker image and digest, and current security-fix status. Do not silently combine the 153 patch stack with Chromium 159 or call that build current/secure. If upstream cannot supply a maintained Android base, stop and evaluate a maintained Chromium base/fork rather than shipping stale Chromium.
+
+The upstream project carries an Android proxy-configuration patch exposing `chrome://proxy`; it does not by itself satisfy Ghader's SOCKS5 authentication, diagnostics, or fail-closed requirements.
 
 ## Ghader browser features and security requirements
 
