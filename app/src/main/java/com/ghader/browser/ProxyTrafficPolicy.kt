@@ -17,10 +17,11 @@ internal object ProxyTrafficPolicy {
         if (unavailable) return true
         if (!proxyRequired) return false
 
-        return if (profileType == "SOCKS5") {
-            !vpnReady
-        } else {
-            !relayReady && !vpnReady
+        return when (profileType) {
+            "SOCKS5" -> !vpnReady
+            "HTTP", "HTTPS" -> !relayReady && !vpnReady
+            // A required proxy with a missing or unknown profile is never trusted.
+            else -> true
         }
     }
 }
