@@ -4,12 +4,15 @@ import java.security.MessageDigest
 
 plugins {
     id("com.android.application")
-    id("org.jetbrains.kotlin.android")
 }
 
 android {
     namespace = "com.ghader.browser"
-    compileSdk = 35
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 2
+        }
+    }
 
     defaultConfig {
         applicationId = "com.ghader.browser"
@@ -17,15 +20,24 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "0.1.1"
+
+        // Ghader's target handset is a modern ARM64 Android device.
+        // Excluding unused x86 and 32-bit native GeckoView/Hev libraries
+        // keeps the installable APK substantially smaller.
+        ndk {
+            abiFilters += listOf("arm64-v8a")
+        }
     }
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+}
 
-    kotlinOptions {
-        jvmTarget = "17"
+kotlin {
+    compilerOptions {
+        jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
     }
 }
 
@@ -58,9 +70,10 @@ val downloadHevTunnelAar by tasks.registering {
 dependencies {
     implementation(files(hevTunnelAar))
     implementation("androidx.webkit:webkit:1.12.1")
+    // GeckoView is the primary browser runtime; real-device network acceptance remains a separate release gate.
+    implementation("org.mozilla.geckoview:geckoview:161.0.20261130185826")
     testImplementation("junit:junit:4.13.2")
 }
-
 
 tasks.named("preBuild").configure {
     dependsOn(downloadHevTunnelAar)

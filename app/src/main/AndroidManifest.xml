@@ -10,6 +10,7 @@
         android:allowBackup="false"
         android:fullBackupContent="false"
         android:label="Ghader Browser"
+        android:icon="@drawable/ghader_launcher"
         android:networkSecurityConfig="@xml/network_security_config"
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.Light.NoActionBar"
@@ -26,6 +27,10 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="User-requested SOCKS5 network tunnel with fail-closed routing" />
         </service>
+        <activity
+            android:name=".GeckoViewEngineProbeActivity"
+            android:exported="false"
+            android:label="GeckoView Engine Test" />
         <activity
             android:name=".MainActivity"
             android:configChanges="orientation|screenSize|keyboardHidden"

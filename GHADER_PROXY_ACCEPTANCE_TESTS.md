@@ -1,6 +1,6 @@
 # Ghader Browser — Proxy and network security acceptance tests
 
-Status: mandatory test plan for native Chromium/Cromite integration. No test is passed until automated results and physical-device evidence are attached.
+Status: mandatory test plan for the current GeckoView browser and Android per-app SOCKS5 VPN integration. This document is a test plan, not evidence of passing tests. No network-security test is passed until automated results and physical-device evidence are attached.
 
 ## Core invariants
 1. Direct mode uses the device network and does not retain a previous proxy.
@@ -40,7 +40,7 @@ Status: mandatory test plan for native Chromium/Cromite integration. No test is 
 | P-025 | Secret redaction | Test credentials absent from logs, crash data and exports. |
 
 ## Physical-device test scenarios
-- Record Android build, device, app commit, Chromium commit, proxy type, and test timestamp.
+- Record Android build, device, app commit, GeckoView/Gecko engine version, proxy type, and test timestamp.
 - Start Proxy-only, load a controlled page, and record observed egress IP.
 - Disable the proxy mid-navigation; verify no ISP/mobile/Wi-Fi egress appears.
 - Toggle airplane mode, Wi-Fi, and mobile data while Proxy-only is active.
@@ -51,7 +51,7 @@ Status: mandatory test plan for native Chromium/Cromite integration. No test is 
 - Switch to Direct only explicitly, then confirm device-network egress.
 
 ## Evidence and release gates
-- Record test ID, pass/fail/inconclusive, device/OS, app and Chromium commits, proxy type (never credentials), server logs, and redacted diagnostics.
+- Record test ID, pass/fail/inconclusive, device/OS, app commit and GeckoView/Gecko engine version, proxy type (never credentials), server logs, and redacted diagnostics.
 - Mark inconclusive if the actual network path cannot be observed.
 - Any DIRECT fallback, destination DNS leak, credential disclosure, unproxied download, unaccounted browser-owned request, or unverified network transition blocks release.
 - Do not market Proxy-only as a system-wide VPN or leak-proof tunnel unless separate Android VPN routing and leak tests prove that claim.
