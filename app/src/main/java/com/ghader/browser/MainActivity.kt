@@ -81,7 +81,7 @@ class MainActivity : Activity() {
         address = EditText(this).apply {
             hint = "ابحث أو اكتب عنوان الموقع"
             textSize = 14f
-            singleLine = true
+            setSingleLine(true)
             setTextColor(Color.BLACK)
             setHintTextColor(0xFF777777.toInt())
             setPadding(14, 0, 14, 0)
