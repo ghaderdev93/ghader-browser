@@ -89,6 +89,7 @@ internal class LocalProxyRelay(private val profile: ProxyProfile) : Closeable {
             Socket()
         }
         socket.connect(java.net.InetSocketAddress(profile.host, profile.port), 12_000)
+        socket.soTimeout = 12_000
         if (socket is javax.net.ssl.SSLSocket) {
             val parameters = socket.sslParameters
             if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.N) {
