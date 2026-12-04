@@ -109,7 +109,7 @@ class LocalProxyRelayTest {
                         .toString(StandardCharsets.ISO_8859_1)
                 )
                 upstream.getOutputStream().write(
-                    "HTTP/1.1 200 Connection Established\\r\\n\\r\\n"
+                    "HTTP/1.1 200 Connection Established\r\n\r\n"
                         .toByteArray(StandardCharsets.ISO_8859_1)
                 )
                 upstream.getOutputStream().flush()
@@ -127,7 +127,7 @@ class LocalProxyRelayTest {
             Socket("127.0.0.1", relay.port).use { client ->
                 client.soTimeout = 5_000
                 client.getOutputStream().write(
-                    "CONNECT example.com:443 HTTP/1.1\\r\\nHost: example.com:443\\r\\n\\r\\n"
+                    "CONNECT example.com:443 HTTP/1.1\r\nHost: example.com:443\r\n\r\n"
                         .toByteArray(StandardCharsets.ISO_8859_1)
                 )
                 client.getOutputStream().flush()
@@ -190,7 +190,7 @@ class LocalProxyRelayTest {
             Socket("127.0.0.1", relay.port).use { client ->
                 client.soTimeout = 5_000
                 client.getOutputStream().write(
-                    "CONNECT dns-only.example:443 HTTP/1.1\\r\\nHost: dns-only.example:443\\r\\n\\r\\n"
+                    "CONNECT dns-only.example:443 HTTP/1.1\r\nHost: dns-only.example:443\r\n\r\n"
                         .toByteArray(StandardCharsets.ISO_8859_1)
                 )
                 client.getOutputStream().flush()
