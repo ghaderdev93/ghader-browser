@@ -72,6 +72,19 @@ jobs:
           [[ "$release_marker" == "$version" ]]
           patch_list="$(curl --fail --silent --show-error "https://raw.githubusercontent.com/uazo/cromite/$commit/build/cromite_patches_list.txt")"
           [[ -n "$patch_list" ]]
+          stable_json="$(curl --fail --silent --show-error 'https://versionhistory.googleapis.com/v1/chrome/platforms/android/channels/stable/versions?order_by=version%20desc&pageSize=1')"
+          stable_version="$(jq -r '.versions[0].version // empty' <<< "$stable_json")"
+          stable_major="${stable_version%%.*}"
+          candidate_major="${release_file%%.*}"
+          [[ "$stable_major" =~ ^[0-9]+$ && "$candidate_major" =~ ^[0-9]+$ ]]
+          major_gap="$((stable_major - candidate_major))"
+          echo "Chrome Android Stable: $stable_version"
+          echo "Cromite Android base: $release_file"
+          echo "Major-version gap: $major_gap"
+          if (( major_gap > 1 )); then
+            echo "::error::Cromite Android candidate is $major_gap major versions behind Chrome Android Stable; candidate is blocked pending a current upstream base."
+            exit 1
+          fi
           {
             echo "## Cromite upstream metadata"
             echo
