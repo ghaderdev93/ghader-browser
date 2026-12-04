@@ -227,7 +227,7 @@ class MainActivity : Activity() {
     }
 
     private fun addTab(url: String) {
-        if (proxyRequiredButUnavailable) {
+        if (proxyTrafficBlocked()) {
             toast("التصفح متوقف لأن البروكسي المحفوظ غير متاح. أصلح البروكسي أو افصله يدوياً.")
             return
         }
@@ -334,7 +334,7 @@ class MainActivity : Activity() {
     }
 
     private fun navigate(input: String) {
-        if (proxyRequiredButUnavailable) {
+        if (proxyTrafficBlocked()) {
             toast("تم منع الاتصال المباشر: البروكسي المحفوظ غير متاح")
             return
         }
@@ -897,7 +897,7 @@ class MainActivity : Activity() {
 
     @Deprecated("Deprecated in Android")
     override fun onBackPressed() {
-        if (proxyRequiredButUnavailable) {
+        if (proxyTrafficBlocked()) {
             toast("تم منع الاتصال: البروكسي غير متاح. أصلحه أو افصله يدوياً.")
             return
         }
