@@ -39,6 +39,39 @@ kotlin {
     compilerOptions {
         jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
     }
+
+    signingConfigs {
+        create("release") {
+            val keystorePath = providers.environmentVariable("GHADER_KEYSTORE_PATH").orNull
+            val storePasswordValue = providers.environmentVariable("GHADER_KEYSTORE_PASSWORD").orNull
+            val aliasValue = providers.environmentVariable("GHADER_KEY_ALIAS").orNull
+            val keyPasswordValue = providers.environmentVariable("GHADER_KEY_PASSWORD").orNull
+
+            // Debug builds remain available without signing credentials. Release builds
+            // must never silently fall back to the Android debug certificate.
+            if (keystorePath != null && storePasswordValue != null &&
+                aliasValue != null && keyPasswordValue != null
+            ) {
+                storeFile = file(keystorePath)
+                storePassword = storePasswordValue
+                keyAlias = aliasValue
+                keyPassword = keyPasswordValue
+            }
+        }
+    }
+
+    buildTypes {
+        getByName("release") {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            signingConfig = signingConfigs.getByName("release")
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
+        }
+    }
+
 }
 
 val hevTunnelAar = layout.buildDirectory.file("generated/hev/hev-socks5-tunnel-2.20.0.aar")
@@ -77,4 +110,24 @@ dependencies {
 
 tasks.named("preBuild").configure {
     dependsOn(downloadHevTunnelAar)
+}
+
+
+// Refuse release tasks unless all signing inputs are present. Never ship a debug-signed APK.
+val releaseRequested = gradle.startParameter.taskNames.any {
+    it.contains("Release", ignoreCase = true)
+}
+if (releaseRequested) {
+    val required = listOf(
+        "GHADER_KEYSTORE_PATH",
+        "GHADER_KEYSTORE_PASSWORD",
+        "GHADER_KEY_ALIAS",
+        "GHADER_KEY_PASSWORD"
+    )
+    val missing = required.filter { providers.environmentVariable(it).orNull.isNullOrBlank() }
+    if (missing.isNotEmpty()) {
+        throw GradleException(
+            "Release signing is not configured. Missing environment variables: ${missing.joinToString()}"
+        )
+    }
 }
