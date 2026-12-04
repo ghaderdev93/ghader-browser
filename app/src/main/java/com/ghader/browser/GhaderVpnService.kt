@@ -16,6 +16,8 @@ import android.os.Looper
 import android.os.ParcelFileDescriptor
 import hev.htproxy.TProxyService
 import java.io.File
+import java.net.Inet6Address
+import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.Socket
 
@@ -100,6 +102,9 @@ class GhaderVpnService : VpnService() {
                 ?: throw IllegalStateException("لا يوجد ملف بروكسي نشط")
             require(profile.type == "SOCKS5") { "خدمة VPN تتطلب ملف SOCKS5" }
             require(profile.host.isNotBlank() && profile.port in 1..65535) { "عنوان SOCKS5 أو المنفذ غير صالح" }
+            require(isIpLiteral(profile.host)) {
+                "نفق VPN يتطلب عنوان IP رقمي لخادم SOCKS5؛ لا نستخدم DNS محلياً لحل اسم الخادم"
+            }
             require(profile.username.isBlank() == profile.password.isBlank()) { "بيانات مصادقة SOCKS5 غير مكتملة" }
 
             // Verify TCP reachability, SOCKS5 auth and remote-domain CONNECT before
@@ -181,6 +186,19 @@ class GhaderVpnService : VpnService() {
         }
     }
 
+    private fun isIpLiteral(value: String): Boolean {
+        val host = value.trim()
+        if (host.contains(':')) {
+            // A colon guarantees this path is an IPv6 literal, not a DNS hostname.
+            return runCatching { InetAddress.getByName(host) is Inet6Address }.getOrDefault(false)
+        }
+        val octets = host.split('.')
+        return octets.size == 4 && octets.all { part ->
+            part.isNotEmpty() && part.length <= 3 && part.all { it in '0'..'9' } &&
+                (part.toIntOrNull() ?: -1) in 0..255
+        }
+    }
+
     private fun buildConfig(profile: ProxyProfile): String {
         fun yaml(value: String): String = "'" + value.replace("'", "''") + "'"
         return buildString {
@@ -195,7 +213,7 @@ class GhaderVpnService : VpnService() {
                 append("  password: ${yaml(profile.password)}\n")
             }
             append("mapdns:\n  address: 198.18.0.2\n  port: 53\n")
-            append("  network: 240.0.0.0\n  netmask: 240.0.0.0\n  cache-size: 10000\n")
+            append("  network: 100.64.0.0\n  netmask: 255.192.0.0\n  cache-size: 10000\n")
         }
     }
 
