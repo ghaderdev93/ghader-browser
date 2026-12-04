@@ -897,12 +897,16 @@ class MainActivity : Activity() {
 
     @Deprecated("Deprecated in Android")
     override fun onBackPressed() {
+        if (proxyTrafficBlocked()) {
+            // Never navigate WebView history without the required proxy. Keep
+            // local recovery actions available so the user can close tabs or exit.
+            if (tabs.size > 1) closeCurrentTab() else super.onBackPressed()
+            return
+        }
         val web = current()?.web
         if (web?.canGoBack() == true) {
-            withAvailableProxy { web.goBack() }
+            web.goBack()
         } else if (tabs.size > 1) {
-            // Closing a tab is local UI work and must remain possible even while
-            // proxy traffic is blocked; no network request is made here.
             closeCurrentTab()
         } else {
             super.onBackPressed()
