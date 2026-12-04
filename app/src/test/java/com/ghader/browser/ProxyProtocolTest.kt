@@ -1,6 +1,8 @@
 package com.ghader.browser
 
 import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.DataOutputStream
 import java.nio.charset.StandardCharsets
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -60,4 +62,65 @@ class ProxyProtocolTest {
             ProxyProtocol.readHeader(ByteArrayInputStream("GET /".toByteArray(StandardCharsets.ISO_8859_1)))
         }
     }
+    private fun socksReply(reply: Int = 0): ByteArray {
+        val bytes = ByteArrayOutputStream()
+        DataOutputStream(bytes).apply {
+            writeByte(5); writeByte(reply); writeByte(0)
+            writeByte(3); writeByte(1); writeByte('x'.code)
+            writeShort(1080)
+        }
+        return bytes.toByteArray()
+    }
+
+    @Test fun socks5UsesRemoteDnsForHostnameWithoutCredentials() {
+        val serverResponse = byteArrayOf(5, 0) + socksReply()
+        val output = ByteArrayOutputStream()
+        Socks5Protocol.connect(ByteArrayInputStream(serverResponse), output, "example.com", 443)
+
+        val expected = byteArrayOf(
+            5, 1, 0,
+            5, 1, 0, 3, 11,
+            101, 120, 97, 109, 112, 108, 101, 46, 99, 111, 109,
+            1, -69
+        )
+        assertArrayEquals(expected, output.toByteArray())
+    }
+
+    @Test fun socks5AuthenticatesAndSendsConnectRequest() {
+        val serverResponse = byteArrayOf(5, 2, 1, 0) + socksReply()
+        val output = ByteArrayOutputStream()
+        Socks5Protocol.connect(ByteArrayInputStream(serverResponse), output, "example.com", 443, "user", "pass")
+
+        val expected = byteArrayOf(
+            5, 1, 2,
+            1, 4, 117, 115, 101, 114, 4, 112, 97, 115, 115,
+            5, 1, 0, 3, 11,
+            101, 120, 97, 109, 112, 108, 101, 46, 99, 111, 109,
+            1, -69
+        )
+        assertArrayEquals(expected, output.toByteArray())
+    }
+
+    @Test fun socks5RejectsUnexpectedAuthenticationMethod() {
+        assertThrows(IllegalStateException::class.java) {
+            Socks5Protocol.connect(ByteArrayInputStream(byteArrayOf(5, 2)), ByteArrayOutputStream(), "example.com", 443)
+        }
+    }
+
+    @Test fun socks5RejectsBadUsernamePasswordAuthentication() {
+        val response = byteArrayOf(5, 2, 1, 1)
+        assertThrows(IllegalStateException::class.java) {
+            Socks5Protocol.connect(ByteArrayInputStream(response), ByteArrayOutputStream(), "example.com", 443, "user", "wrong")
+        }
+    }
+
+    @Test fun socks5RejectsFailedConnectAndTruncatedReply() {
+        assertThrows(IllegalStateException::class.java) {
+            Socks5Protocol.connect(ByteArrayInputStream(byteArrayOf(5, 0) + socksReply(5)), ByteArrayOutputStream(), "example.com", 443)
+        }
+        assertThrows(IllegalStateException::class.java) {
+            Socks5Protocol.connect(ByteArrayInputStream(byteArrayOf(5, 0, 5, 0)), ByteArrayOutputStream(), "example.com", 443)
+        }
+    }
+
 }
