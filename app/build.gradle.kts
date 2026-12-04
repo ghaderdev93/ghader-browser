@@ -13,7 +13,7 @@ android {
 
     defaultConfig {
         applicationId = "com.ghader.browser"
-        minSdk = 23
+        minSdk = 29
         targetSdk = 35
         versionCode = 1
         versionName = "0.1.1"
