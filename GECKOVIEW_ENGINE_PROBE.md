@@ -1,0 +1,48 @@
+# GeckoView engine probe
+
+## Decision
+
+Evaluate Mozilla GeckoView as the embedded Android browser engine for Ghader Browser. GeckoView is distributed as a prebuilt Android library through Mozilla Maven, avoiding a local full Firefox/Chromium source build for this integration path.
+
+Pinned dependency:
+- Artifact: `org.mozilla.geckoview:geckoview-stable`
+- Version: `161.0.20261130185826`
+- Channel: Stable
+- Repository: `https://maven.mozilla.org/maven2/`
+
+The version is pinned intentionally. Do not use a floating/dynamic version. Review Mozilla release notes and security advisories before updating it.
+
+## What this change implements
+
+- Adds Mozilla Maven to Gradle dependency resolution.
+- Adds the pinned GeckoView stable AAR dependency.
+- Adds `GeckoViewEngineProbeActivity`, an isolated test screen that creates a GeckoRuntime and GeckoSession and loads a web page.
+- Registers the probe as a non-exported, non-launcher activity.
+- Adds a GitHub Actions workflow to resolve the dependency, run Android unit tests/lint, and assemble a debug APK.
+
+## What this change does NOT implement
+
+The existing launcher is still `MainActivity` and still uses Android WebView. The probe is not yet the Ghader production browser.
+
+No claim is made that any of the following works with GeckoView yet:
+- SOCKS5 username/password authentication
+- Remote DNS through SOCKS5
+- Browser-only proxy routing or fail-closed/no-direct-fallback behavior
+- Browser-owned request, download, worker, WebRTC, or IPv6 leak prevention
+- Per-profile persistent isolation or private browsing
+- Production tabs, history, bookmarks, downloads, or Quick Wipe integration
+- Premium Ghader UI migration
+
+The existing WebView proxy implementation must not be assumed to control GeckoView traffic. A separate engine-specific network design and acceptance tests are required before switching the launcher.
+
+## Acceptance gates
+
+1. CI resolves the exact pinned GeckoView artifact and builds the probe APK.
+2. Install on a physical Android ARM64 device and verify page rendering, navigation, lifecycle, and process recovery.
+3. Design and implement GeckoView-specific proxy integration. If the required authenticated SOCKS5 behavior cannot be implemented and proven without a direct-network fallback, reject this engine for Ghader's proxy mode.
+4. Port profile isolation, private mode, downloads, and browser UI with explicit tests.
+5. Switch the launcher only after all critical acceptance tests pass.
+
+## Cost and build model
+
+This integration uses a prebuilt Maven dependency; it does not require a full local GeckoView source build. The repository workflow uses GitHub-hosted Actions and does not configure a paid cloud runner. GitHub usage limits and account quotas still apply; no paid billing is enabled by this change.
