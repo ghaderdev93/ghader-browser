@@ -241,17 +241,28 @@ class GeckoViewEngineProbeActivity : Activity() {
         val raw = address.text.toString().trim()
         if (raw.isEmpty()) return
         val target = when {
-            raw.startsWith("https://", true) || raw.startsWith("http://", true) -> raw
+            raw.startsWith("https://", true) -> raw
+            raw.startsWith("http://", true) -> {
+                pendingLoad = false
+                status.text = "تم حظر HTTP غير المشفر — استخدم HTTPS"
+                return
+            }
             raw.contains(' ') || !raw.contains('.') ->
                 "https://www.google.com/search?q=" + android.net.Uri.encode(raw)
             else -> "https://$raw"
+        }
+        val parsed = runCatching { android.net.Uri.parse(target) }.getOrNull()
+        if (parsed?.scheme != "https" || parsed.host.isNullOrBlank()) {
+            pendingLoad = false
+            status.text = "عنوان HTTPS غير صالح — لم يتم فتح الموقع"
+            return
         }
         if (nativePort == null) {
             pendingLoad = true
             status.text = "بانتظار تهيئة جسر البروكسي؛ لا يوجد اتصال مباشر تلقائي"
             return
         }
-        session?.loadUri(target)
+        session?.loadUri(parsed)
     }
 
     override fun onDestroy() {
