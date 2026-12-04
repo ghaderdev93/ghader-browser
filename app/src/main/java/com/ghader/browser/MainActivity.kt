@@ -677,7 +677,7 @@ class MainActivity : Activity() {
                 textSize = 15f
             }.also { panel.addView(it) }
         }
-        val host = field("IP أو عنوان خادم SOCKS5")
+        val host = field("عنوان IP رقمي لخادم SOCKS5")
         val port = field("Port", android.text.InputType.TYPE_CLASS_NUMBER)
         val username = field("اسم المستخدم")
         val password = field("كلمة المرور", android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD)
@@ -689,7 +689,11 @@ class MainActivity : Activity() {
                 val h = host.text.toString().trim()
                 val p = port.text.toString().toIntOrNull()
                 if (h.isBlank() || h.any { it.isWhitespace() || it == '/' || it == '@' } || p == null || p !in 1..65535) {
-                    toast("تحقق من عنوان الخادم والمنفذ")
+                    toast("تحقق من عنوان IP والمنفذ")
+                    return@setOnClickListener
+                }
+                if (runCatching { VpnRoutePlanner.endpointPrefix(h) }.isFailure) {
+                    toast("أدخل عنوان IP رقمي صحيحاً (IPv4 أو IPv6)؛ أسماء النطاقات غير مدعومة حالياً")
                     return@setOnClickListener
                 }
                 val scheme = "SOCKS5"
