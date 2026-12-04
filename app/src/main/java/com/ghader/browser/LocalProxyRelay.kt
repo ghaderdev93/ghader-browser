@@ -152,12 +152,6 @@ internal class LocalProxyRelay(private val profile: ProxyProfile) : Closeable {
         done.await()
     }
 
-    private fun skipFully(input: DataInputStream, count: Int) {
-        repeat(count) {
-            if (input.read() < 0) throw IllegalStateException("Truncated SOCKS5 response")
-        }
-    }
-
     private fun readHeader(input: java.io.InputStream): ByteArray? = ProxyProtocol.readHeader(input)
 
     override fun close() {
