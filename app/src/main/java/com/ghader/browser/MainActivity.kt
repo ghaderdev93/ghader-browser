@@ -446,7 +446,7 @@ class MainActivity : Activity() {
                     return@setOnClickListener
                 }
                 val profile = ProxyProfile(name.text.toString().trim().ifBlank { "$scheme $h:$p" },
-                    h, p, scheme, "", "")
+                    h, p, scheme, username.text.toString(), password.text.toString())
                 ProxyProfiles.save(this, profile)
                 proxyRequiredButUnavailable = true
                 ProxyProfiles.activate(this, profile) { error ->
