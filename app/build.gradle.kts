@@ -9,7 +9,7 @@ plugins {
 
 android {
     namespace = "com.ghader.browser"
-    compileSdk = 35
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "com.ghader.browser"
@@ -26,12 +26,6 @@ android {
 
     kotlinOptions {
         jvmTarget = "17"
-    }
-
-    lint {
-        // AGP 8.7.3's bundled lint crashes inside this detector with Kotlin 2.0.21.
-        // Disable only the crashing rule; keep the rest of lint analysis enabled.
-        disable += "NullSafeMutableLiveData"
     }
 }
 
@@ -64,9 +58,8 @@ val downloadHevTunnelAar by tasks.registering {
 dependencies {
     implementation(files(hevTunnelAar))
     implementation("androidx.webkit:webkit:1.12.1")
-    // GeckoView is a prebuilt Android browser-engine library from Mozilla Maven.
-    // GeckoView 140 is a temporary compatibility pin for the current AGP 8.7.3 / compileSdk 35 probe; re-evaluate security updates before production.
-    implementation("org.mozilla.geckoview:geckoview:140.0.20250707120347")
+    // Current GeckoView stable candidate; still a non-launcher probe until proxy and isolation gates pass.
+    implementation("org.mozilla.geckoview:geckoview:161.0.20261130185826")
     testImplementation("junit:junit:4.13.2")
 }
 
