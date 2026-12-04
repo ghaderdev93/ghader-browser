@@ -17,7 +17,13 @@ import org.mozilla.geckoview.GeckoView
 internal class GeckoTabController(
     private val runtime: GeckoRuntime,
     private val view: GeckoView,
+    /** Stable Gecko storage namespace; sessions with the same ID share site data. */
+    private val contextId: String = "ghader-default",
+    private val privateMode: Boolean = false,
 ) {
+    init {
+        require(contextId.isNotBlank()) { "Gecko profile context ID must not be blank" }
+    }
     internal data class Tab(
         val id: Long,
         val session: GeckoSession,
@@ -53,7 +59,13 @@ internal class GeckoTabController(
             "Initial tab URL is blocked by Ghader navigation policy"
         }
 
-        val session = GeckoSession()
+        // GeckoView's session context partitions cookies and DOM storage while
+        // retaining one process-wide runtime. Keep the context stable per profile.
+        val sessionSettings = org.mozilla.geckoview.GeckoSessionSettings.Builder()
+            .contextId(contextId)
+            .usePrivateMode(privateMode)
+            .build()
+        val session = GeckoSession(sessionSettings)
         val tab = Tab(id = nextId++, session = session)
         session.contentDelegate = object : GeckoSession.ContentDelegate {
             override fun onTitleChange(session: GeckoSession, title: String?) {
