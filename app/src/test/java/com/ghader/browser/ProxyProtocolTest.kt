@@ -47,4 +47,16 @@ class ProxyProtocolTest {
             ProxyProtocol.readHeader(ByteArrayInputStream("GET /".toByteArray(StandardCharsets.ISO_8859_1)))
         }
     }
+
+    @Test fun rejectsHeaderInjectionInConnectAuthority() {
+        assertThrows(IllegalArgumentException::class.java) {
+            ProxyProtocol.parseAuthority("example.com\\r\\nX-Evil:443")
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            ProxyProtocol.formatAuthority("proxy.example\\r\\nX-Evil", 443)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            ProxyProtocol.formatAuthority("proxy.example/path", 443)
+        }
+    }
 }
