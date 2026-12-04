@@ -508,9 +508,9 @@ class MainActivity : Activity() {
             .setTitle("Always-on VPN و Block connections")
             .setMessage(
                 "خدمة Ghader VPN تمرر حركة التطبيقات الأخرى عبر ملف SOCKS5 النشط، بينما يستثني Android تطبيق Ghader نفسه لتفادي دوران اتصال البروكسي؛ وتبقى صفحات WebView مربوطة بوسيط SOCKS5 المحفوظ. " +
-                "بعد تشغيل النفق، يمكنك فتح إعدادات Android واختيار Ghader Browser ضمن Always-on VPN وتفعيل Block connections without VPN إذا كان جهازك يعرض الخيارين. " +
-                "تنبيه: هذا الحظر يؤثر على الجهاز كله وقد يمنع تطبيقات أخرى من الاتصال عند توقف النفق. لا تفعّله قبل التأكد من أن النفق يعمل. " +
-                "إذا تعطل SOCKS5، لا يملك النفق مساراً مباشراً بديلاً؛ لكن تحقق ميدانياً من سلوك جهازك مع Lockdown قبل الاعتماد عليه."
+                "يمكنك فتح إعدادات Android ومراجعة خيار Always-on VPN، لكن لا تفعّل Block connections without VPN حالياً. " +
+                "تطبيق Ghader مستثنى من واجهة TUN حتى لا يدخل اتصال خادم SOCKS5 في حلقة توجيه؛ لذلك قد يحجب Lockdown اتصالات Ghader نفسه لأنه مستثنى من VPN. " +
+                "هذا الحظر يؤثر أيضاً على الجهاز كله. لم نثبت توافق هذا التصميم مع Lockdown؛ يلزم اختبار فعلي وتصميم يحمي اتصالات التطبيق قبل التوصية بتفعيله."
             )
             .setNegativeButton("إغلاق", null)
             .setPositiveButton("فتح إعدادات VPN") { _, _ ->
@@ -743,7 +743,7 @@ class MainActivity : Activity() {
             • خدمة Android VpnService بمحرك Hev SOCKS5 متاحة من مدير البروكسي.
             • توجه حركة التطبيقات الأخرى عبر SOCKS5 مع مسارات IPv4 وIPv6 وDNS داخلي.
             • تطبيق Ghader نفسه مستثنى لتفادي دوران اتصال الخادم؛ صفحات WebView تبقى على SOCKS5 عبر الوسيط المحلي.
-            • Always-on وBlock connections without VPN يحتاجان اختياراً يدوياً من إعدادات Android، وقد يؤثر الحظر على اتصال الجهاز كله.
+            • لا تفعّل Block connections without VPN حالياً: استثناء تطبيق Ghader من TUN قد يجعل Lockdown يحجب اتصال التطبيق نفسه؛ التوافق غير مثبت ميدانياً.
             • يتطلب محرك Hev Android 10 أو أحدث. لم يُختبر بعد ميدانياً على جهاز أو مع مزود بروكسي حقيقي.
 
             غير مختبر أو غير متوفر بعد:
