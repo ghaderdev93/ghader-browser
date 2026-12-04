@@ -11,8 +11,13 @@ import java.net.InetAddress
 internal data class VpnRoutePrefix(val address: InetAddress, val prefixLength: Int)
 
 internal object VpnRoutePlanner {
+    fun endpointPrefix(host: String): VpnRoutePrefix {
+        val address = parseIpLiteral(host)
+        return VpnRoutePrefix(address, address.address.size * 8)
+    }
+
     fun routesExcluding(host: String): List<VpnRoutePrefix> {
-        val excluded = parseIpLiteral(host)
+        val excluded = endpointPrefix(host).address
         val ipv4Any = InetAddress.getByAddress(byteArrayOf(0, 0, 0, 0))
         val ipv6Any = InetAddress.getByAddress(ByteArray(16))
         return if (excluded.address.size == 4) {
