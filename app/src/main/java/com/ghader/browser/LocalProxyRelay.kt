@@ -93,12 +93,19 @@ internal class LocalProxyRelay(private val profile: ProxyProfile) : Closeable {
         socket.connect(java.net.InetSocketAddress(profile.host, profile.port), 12_000)
         if (socket is javax.net.ssl.SSLSocket) {
             val parameters = socket.sslParameters
-            parameters.endpointIdentificationAlgorithm = "HTTPS"
-            if (profile.host.any { it.isLetter() } && !profile.host.contains(":")) {
-                parameters.serverNames = listOf(javax.net.ssl.SNIHostName(profile.host))
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.N) {
+                parameters.endpointIdentificationAlgorithm = "HTTPS"
+                if (profile.host.any { it.isLetter() } && !profile.host.contains(":")) {
+                    parameters.serverNames = listOf(javax.net.ssl.SNIHostName(profile.host))
+                }
+                socket.sslParameters = parameters
+                socket.startHandshake()
+            } else {
+                socket.startHandshake()
+                val verified = javax.net.ssl.HttpsURLConnection.getDefaultHostnameVerifier()
+                    .verify(profile.host, socket.session)
+                if (!verified) throw javax.net.ssl.SSLPeerUnverifiedException("HTTPS proxy hostname verification failed")
             }
-            socket.sslParameters = parameters
-            socket.startHandshake()
         }
         return socket
     }
