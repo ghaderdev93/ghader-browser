@@ -9,7 +9,11 @@ plugins {
 
 android {
     namespace = "com.ghader.browser"
-    compileSdk = 37
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 0
+        }
+    }
 
     defaultConfig {
         applicationId = "com.ghader.browser"
