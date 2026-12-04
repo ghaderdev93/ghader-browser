@@ -495,7 +495,7 @@ class MainActivity : Activity() {
         val engineActive = GhaderVpnService.isActive && preferences.getBoolean("vpn_tunnel_active", false)
         val error = preferences.getString("vpn_tunnel_error", null)
         val message = when {
-            engineActive -> "الحالة: محرك SOCKS5 يعمل.\nالمسارات: IPv4 وIPv6.\nDNS: عبر عنوان DNS الداخلي للنفق.\nتطبيق Ghader نفسه مستثنى لتفادي دوران اتصال البروكسي، وWebView يستخدم ملف SOCKS5 المحفوظ."
+            engineActive -> "الحالة: محرك SOCKS5 يعمل.\nالمسارات: IPv4 وIPv6 للتطبيق كله.\nDNS: عبر عنوان DNS الداخلي للنفق.\nالاستثناء الوحيد هو IP خادم SOCKS5 لتفادي دوران الاتصال؛ كل الوجهات الأخرى تمر عبر TUN."
             !error.isNullOrBlank() -> "الحالة: النفق غير جاهز أو توقف.\nآخر سبب: $error\nإذا بقيت واجهة VPN قائمة، فإن المرور يظل محجوباً داخل النفق ولا يتحول تلقائياً إلى اتصال مباشر."
             else -> "لا يوجد تأكيد حالي على تشغيل نفق VPN. فعّل ملف SOCKS5 أولاً ثم ابدأ النفق."
         }
@@ -507,10 +507,10 @@ class MainActivity : Activity() {
         AlertDialog.Builder(this)
             .setTitle("Always-on VPN و Block connections")
             .setMessage(
-                "خدمة Ghader VPN تمرر حركة التطبيقات الأخرى عبر ملف SOCKS5 النشط، بينما يستثني Android تطبيق Ghader نفسه لتفادي دوران اتصال البروكسي؛ وتبقى صفحات WebView مربوطة بوسيط SOCKS5 المحفوظ. " +
-                "يمكنك فتح إعدادات Android ومراجعة خيار Always-on VPN، لكن لا تفعّل Block connections without VPN حالياً. " +
-                "تطبيق Ghader مستثنى من واجهة TUN حتى لا يدخل اتصال خادم SOCKS5 في حلقة توجيه؛ لذلك قد يحجب Lockdown اتصالات Ghader نفسه لأنه مستثنى من VPN. " +
-                "هذا الحظر يؤثر أيضاً على الجهاز كله. لم نثبت توافق هذا التصميم مع Lockdown؛ يلزم اختبار فعلي وتصميم يحمي اتصالات التطبيق قبل التوصية بتفعيله."
+                "خدمة Ghader VPN تمرر حركة التطبيق كله عبر TUN إلى SOCKS5، مع استثناء IP خادم البروكسي فقط لتفادي دوران الاتصال. " +
+            • لا تفعّل Block connections without VPN قبل الاختبار: قد يحجب Lockdown اتصال عنوان خادم SOCKS5 المستثنى من TUN.
+                "اتصال خادم SOCKS5 نفسه مستثنى من مسارات TUN؛ لذلك قد يمنع Android Lockdown الاتصال بالخادم حتى لو كان النفق جاهزاً. " +
+                "هذا الحظر يؤثر على الجهاز كله. لا تفعّل Lockdown قبل اختبار اتصال SOCKS5 على جهازك مع هذا الاستثناء؛ التوافق غير مثبت ميدانياً."
             )
             .setNegativeButton("إغلاق", null)
             .setPositiveButton("فتح إعدادات VPN") { _, _ ->
@@ -741,8 +741,8 @@ class MainActivity : Activity() {
 
             نفق VPN:
             • خدمة Android VpnService بمحرك Hev SOCKS5 متاحة من مدير البروكسي.
-            • توجه حركة التطبيقات الأخرى عبر SOCKS5 مع مسارات IPv4 وIPv6 وDNS داخلي.
-            • تطبيق Ghader نفسه مستثنى لتفادي دوران اتصال الخادم؛ صفحات WebView تبقى على SOCKS5 عبر الوسيط المحلي.
+            • توجه حركة التطبيق كله عبر SOCKS5 مع مسارات IPv4 وIPv6 وDNS داخلي، باستثناء IP خادم SOCKS5 لتفادي حلقة التوجيه.
+            • اتصالات WebView تمر عبر وسيط SOCKS5، وبقية اتصالات التطبيق بما فيها UDP تدخل TUN؛ يتطلب تمرير UDP دعماً من مزود SOCKS5.
             • لا تفعّل Block connections without VPN حالياً: استثناء تطبيق Ghader من TUN قد يجعل Lockdown يحجب اتصال التطبيق نفسه؛ التوافق غير مثبت ميدانياً.
             • يتطلب محرك Hev Android 10 أو أحدث. لم يُختبر بعد ميدانياً على جهاز أو مع مزود بروكسي حقيقي.
 
