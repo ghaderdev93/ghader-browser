@@ -27,6 +27,8 @@ internal class GeckoTabController(
     /** UI owner can observe metadata changes without owning GeckoSession objects. */
     var onTabMetadataChanged: ((Tab) -> Unit)? = null
     var onActiveTabChanged: ((Tab?) -> Unit)? = null
+    var onTabLoadProgress: ((Tab, Int) -> Unit)? = null
+    var onTabLoadFinished: ((Tab, Boolean) -> Unit)? = null
 
     private val tabs = linkedMapOf<Long, Tab>()
     private var nextId = 1L
@@ -55,6 +57,23 @@ internal class GeckoTabController(
                 val owner = tabs.values.firstOrNull { it.session === session } ?: return
                 owner.title = title?.takeIf { it.isNotBlank() } ?: "صفحة بدون عنوان"
                 onTabMetadataChanged?.invoke(owner)
+            }
+        }
+        // Expose page-load state without leaking GeckoSession ownership to the UI.
+        session.progressDelegate = object : GeckoSession.ProgressDelegate {
+            override fun onPageStart(session: GeckoSession, url: String) {
+                val owner = tabs.values.firstOrNull { it.session === session } ?: return
+                onTabLoadProgress?.invoke(owner, 0)
+            }
+
+            override fun onProgressChange(session: GeckoSession, progress: Int) {
+                val owner = tabs.values.firstOrNull { it.session === session } ?: return
+                onTabLoadProgress?.invoke(owner, progress.coerceIn(0, 100))
+            }
+
+            override fun onPageStop(session: GeckoSession, success: Boolean) {
+                val owner = tabs.values.firstOrNull { it.session === session } ?: return
+                onTabLoadFinished?.invoke(owner, success)
             }
         }
         // Enforce the URL policy before GeckoView commits top-level or
