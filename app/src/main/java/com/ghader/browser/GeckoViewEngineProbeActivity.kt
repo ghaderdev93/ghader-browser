@@ -148,6 +148,12 @@ class GeckoViewEngineProbeActivity : Activity() {
                 .ensureBuiltIn(EXTENSION_URI, EXTENSION_ID)
                 .accept(
                     { installed ->
+                        if (installed == null) {
+                            runOnUiThread {
+                                status.text = "فشل تحميل إضافة البروكسي: لم يتم إرجاع إضافة"
+                            }
+                            return@accept
+                        }
                         extension = installed
                         installed.setMessageDelegate(messageDelegate, NATIVE_APP)
                         val browserSession = GeckoSession()
@@ -160,7 +166,7 @@ class GeckoViewEngineProbeActivity : Activity() {
                     },
                     { error ->
                         runOnUiThread {
-                            status.text = "فشل تحميل إضافة البروكسي: ${error.javaClass.simpleName}"
+                            status.text = "فشل تحميل إضافة البروكسي: ${error?.javaClass?.simpleName ?: "Unknown"}"
                             Toast.makeText(
                                 this,
                                 "تعذر تشغيل حماية البروكسي",
