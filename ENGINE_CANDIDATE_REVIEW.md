@@ -15,8 +15,15 @@ No third-party engine candidate is approved for production integration yet. Keep
 - Release asset: `arm64_ChromePublic.apk`.
 - Published SHA-256: `9db12af1af021f42b4371e76d0e9fe476a7085bbbbc76bc410a538d028bf6071`.
 - Matching source `build/RELEASE` marker: `153.0.8010.37`.
-- Chrome Android Stable feed currently reports `159.0.8154.58`; the major-version gap is six.
+- Chrome Android Stable feed reported `159.0.8154.58` in the latest verified CI run; the major-version gap is six.
 - The APK is a real upstream Cromite artifact, but a verifiable checksum does not make an outdated engine safe or establish that the APK can be integrated into Ghader's source build.
+
+### New upstream signal checked on 2026-12-04
+
+- Upstream issue [#3144](https://github.com/uazo/cromite/issues/3144), opened 2026-12-02, is titled `159.0.8154.59: new chromium version`.
+- Its body explicitly says **Using Windows Release** and records platform `Windows`; it is not evidence of an Android Cromite build or Android release.
+- The issue is still open/backlog and has no comments at the time checked.
+- Therefore it does not change the Android candidate decision. Re-check official Android releases and their source markers; do not infer Android availability from a Windows version-tracking issue.
 
 Do not package this APK as Ghader Browser or use its patch stack on a different Chromium revision.
 
@@ -38,7 +45,7 @@ A fork announcement and a branch list are not enough to approve a browser engine
 **Status: TECHNICALLY VIABLE SOURCE FAMILY; NOT A DROP-IN CROMITE REPLACEMENT.**
 
 - Chromium's official Android build documentation describes building `chrome_public_apk` with `autoninja`.
-- A public Chromium Android build index currently lists Android build `160.0.8195.0` (Dec 1, 2026).
+- A public Chromium Android build index listed Android build `160.0.8195.0` (Dec 1, 2026).
 - A Chromium APK is not Cromite. It does not automatically contain Cromite's patch set, ad-blocking/privacy customizations, or Ghader's proxy and profile controls.
 - Choosing this path means Ghader must maintain its own reviewed patch series and security-update process, or separately port selected privacy features. Never claim it is Cromite.
 
@@ -61,8 +68,8 @@ A full Chromium Android build is not a normal Gradle build. The current hosted A
 
 ## Current CI interpretation
 
-Latest observed PR run:
+Latest observed PR run #173:
 - Existing Android app unit tests, Lint, debug APK build, and artifact upload: **passed**.
 - Cromite upstream release freshness gate: **failed intentionally**, because the published Android Cromite candidate is six major versions behind Chrome Android Stable.
 
-This is the desired safety outcome: the current app remains buildable while an outdated engine candidate is blocked.
+The successful artifact is the existing WebView baseline, not a Cromite build. This is the desired safety outcome: the current app remains buildable while an outdated engine candidate is blocked.
