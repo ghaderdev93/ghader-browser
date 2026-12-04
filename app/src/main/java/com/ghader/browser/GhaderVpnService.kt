@@ -11,6 +11,8 @@ import android.os.Build
 import android.os.ParcelFileDescriptor
 import hev.htproxy.TProxyService
 import java.io.File
+import java.net.InetSocketAddress
+import java.net.Socket
 
 /**
  * Device VPN tunnel backed by the pinned Hev SOCKS5 engine.
@@ -31,6 +33,8 @@ class GhaderVpnService : VpnService() {
 
     private var tunInterface: ParcelFileDescriptor? = null
     private var nativeStarted = false
+    @Volatile private var startInProgress = false
+    @Volatile private var stopRequested = false
 
     override fun onCreate() {
         super.onCreate()
@@ -39,15 +43,30 @@ class GhaderVpnService : VpnService() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
-            stopTunnel()
-            stopSelf()
+            stopRequested = true
+            if (!startInProgress) {
+                stopTunnel()
+                stopSelf()
+            }
             return START_NOT_STICKY
         }
-        if (tunInterface != null) return START_STICKY
+        if (tunInterface != null || startInProgress) return START_STICKY
 
+        stopRequested = false
+        startInProgress = true
         startForegroundCompat("جارٍ تجهيز نفق SOCKS5")
-        startTunnel()
-        return if (isActive) START_STICKY else START_NOT_STICKY
+        Thread({
+            try {
+                startTunnel()
+            } finally {
+                startInProgress = false
+                if (stopRequested) {
+                    stopTunnel()
+                    stopSelf()
+                }
+            }
+        }, "ghader-vpn-start").apply { isDaemon = true; start() }
+        return START_STICKY
     }
 
     private fun startTunnel() {
@@ -57,6 +76,11 @@ class GhaderVpnService : VpnService() {
             require(profile.type == "SOCKS5") { "خدمة VPN تتطلب ملف SOCKS5" }
             require(profile.host.isNotBlank() && profile.port in 1..65535) { "عنوان SOCKS5 أو المنفذ غير صالح" }
             require(profile.username.isBlank() == profile.password.isBlank()) { "بيانات مصادقة SOCKS5 غير مكتملة" }
+
+            // Verify TCP reachability, SOCKS5 auth and remote-domain CONNECT before
+            // installing the system route. The probe socket is explicitly protected.
+            verifySocks5(profile)
+            if (stopRequested) return
 
             val builder = Builder()
                 .setSession("Ghader Browser — SOCKS5")
@@ -71,12 +95,18 @@ class GhaderVpnService : VpnService() {
             // WebView is separately pinned to LocalProxyRelay -> this same SOCKS5.
             builder.addDisallowedApplication(packageName)
 
-            tunInterface = builder.establish()
+            val established = builder.establish()
                 ?: throw IllegalStateException("رفض Android إنشاء واجهة VPN؛ تحقق من إذن VPN")
+            if (stopRequested) {
+                established.close()
+                return
+            }
+            tunInterface = established
 
             val config = File(cacheDir, "ghader-hev-socks5.yml")
             config.writeText(buildConfig(profile), Charsets.UTF_8)
 
+            if (stopRequested) throw IllegalStateException("تم طلب إيقاف VPN")
             val started = TProxyService.TProxyStartService(config.absolutePath, tunInterface!!.fd)
             if (!started) throw IllegalStateException("محرك Hev لم يبدأ نفق SOCKS5")
             nativeStarted = true
@@ -97,8 +127,24 @@ class GhaderVpnService : VpnService() {
                 .putString("vpn_tunnel_error", message)
                 .apply()
             stopTunnel()
-            updateNotification("تعذّر تشغيل VPN: $message")
             stopSelf()
+        }
+    }
+
+    private fun verifySocks5(profile: ProxyProfile) {
+        val socket = Socket()
+        try {
+            if (!protect(socket)) {
+                throw IllegalStateException("تعذّر استثناء اتصال SOCKS5 من نفق VPN")
+            }
+            socket.connect(InetSocketAddress(profile.host, profile.port), 8_000)
+            socket.soTimeout = 8_000
+            Socks5Protocol.connect(
+                socket.getInputStream(), socket.getOutputStream(),
+                "example.com", 443, profile.username, profile.password
+            )
+        } finally {
+            runCatching { socket.close() }
         }
     }
 
@@ -165,6 +211,7 @@ class GhaderVpnService : VpnService() {
     }
 
     private fun stopTunnel() {
+        stopRequested = true
         if (nativeStarted || runCatching { TProxyService.TProxyIsRunning() }.getOrDefault(false)) {
             runCatching { TProxyService.TProxyStopService() }
         }
