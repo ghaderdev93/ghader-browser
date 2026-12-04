@@ -208,13 +208,18 @@ class MainActivity : Activity() {
 
     private fun proxyTrafficBlocked(): Boolean {
         // A persisted preference alone is not proof that the native tunnel is alive.
-        // Require both the live service health flag and its last persisted health state
-        // before allowing browser navigation through the SOCKS5-only path.
+        // SOCKS5 is always routed by the per-app VPN; a stale/legacy WebView relay
+        // must never be accepted as a substitute if the VPN engine has stopped.
         val preferences = getSharedPreferences(PREFS, MODE_PRIVATE)
         val vpnReady = GhaderVpnService.isActive &&
             preferences.getBoolean("vpn_tunnel_active", false)
+        val proxyRequired = ProxyProfiles.isRequired(this)
+        val activeProfile = ProxyProfiles.active(this)
+        val socks5Required = proxyRequired && activeProfile?.type == "SOCKS5"
+        val legacyProxyRequired = proxyRequired && !socks5Required
         return proxyRequiredButUnavailable ||
-            (ProxyProfiles.isRequired(this) && !ProxyProfiles.isRelayReady() && !vpnReady)
+            (socks5Required && !vpnReady) ||
+            (legacyProxyRequired && !ProxyProfiles.isRelayReady() && !vpnReady)
     }
 
     private fun blockedProxyResponse(): WebResourceResponse = WebResourceResponse(
