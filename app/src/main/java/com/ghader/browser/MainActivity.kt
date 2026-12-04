@@ -213,13 +213,13 @@ class MainActivity : Activity() {
         val preferences = getSharedPreferences(PREFS, MODE_PRIVATE)
         val vpnReady = GhaderVpnService.isActive &&
             preferences.getBoolean("vpn_tunnel_active", false)
-        val proxyRequired = ProxyProfiles.isRequired(this)
-        val activeProfile = ProxyProfiles.active(this)
-        val socks5Required = proxyRequired && activeProfile?.type == "SOCKS5"
-        val legacyProxyRequired = proxyRequired && !socks5Required
-        return proxyRequiredButUnavailable ||
-            (socks5Required && !vpnReady) ||
-            (legacyProxyRequired && !ProxyProfiles.isRelayReady() && !vpnReady)
+        return ProxyTrafficPolicy.isBlocked(
+            proxyRequired = ProxyProfiles.isRequired(this),
+            profileType = ProxyProfiles.active(this)?.type,
+            relayReady = ProxyProfiles.isRelayReady(),
+            vpnReady = vpnReady,
+            unavailable = proxyRequiredButUnavailable
+        )
     }
 
     private fun blockedProxyResponse(): WebResourceResponse = WebResourceResponse(
