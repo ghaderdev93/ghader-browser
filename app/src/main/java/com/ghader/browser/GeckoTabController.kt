@@ -187,10 +187,22 @@ internal class GeckoTabController(
         return true
     }
 
+    /**
+     * Propagate host visibility to every session. Inactive sessions are suspended
+     * instead of continuing background work while the browser is not foregrounded.
+     */
+    fun setHostActive(active: Boolean) {
+        if (destroyed) return
+        tabs.values.forEach { tab ->
+            runCatching { tab.session.setActive(active && tab.id == activeId) }
+        }
+    }
+
     fun destroy() {
         if (destroyed) return
         destroyed = true
 
+        tabs.values.forEach { tab -> runCatching { tab.session.setActive(false) } }
         view.releaseSession()
         activeId = null
         tabs.values.forEach { it.session.close() }
