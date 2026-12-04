@@ -25,7 +25,9 @@ import android.webkit.CookieManager
 import android.webkit.DownloadListener
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
+import java.io.ByteArrayInputStream
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.webkit.URLUtil
@@ -46,7 +48,7 @@ class MainActivity : Activity() {
     private data class BrowserTab(val web: WebView, var title: String = "تبويب جديد", var url: String = HOME)
     private val tabs = mutableListOf<BrowserTab>()
     private var active = 0
-    private var proxyRequiredButUnavailable = false
+    @Volatile private var proxyRequiredButUnavailable = false
     private lateinit var pageHost: FrameLayout
     private lateinit var address: EditText
     private lateinit var progress: ProgressBar
@@ -208,8 +210,16 @@ class MainActivity : Activity() {
 
     private fun current(): BrowserTab? = tabs.getOrNull(active)
 
+    private fun proxyTrafficBlocked(): Boolean =
+        proxyRequiredButUnavailable || (ProxyProfiles.isRequired(this) && !ProxyProfiles.isRelayReady())
+
+    private fun blockedProxyResponse(): WebResourceResponse = WebResourceResponse(
+        "text/plain", "UTF-8", 503, "Proxy unavailable",
+        mapOf("Cache-Control" to "no-store"), ByteArrayInputStream(ByteArray(0))
+    )
+
     private fun withAvailableProxy(action: () -> Unit) {
-        if (proxyRequiredButUnavailable) {
+        if (proxyTrafficBlocked()) {
             toast("تم منع الاتصال: البروكسي غير متاح. أصلحه أو افصله يدوياً.")
             return
         }
@@ -239,7 +249,15 @@ class MainActivity : Activity() {
         }
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, false)
         web.webViewClient = object : WebViewClient() {
+            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
+                // Block main-frame and subresource requests while the required relay is unavailable.
+                return if (proxyTrafficBlocked()) blockedProxyResponse() else null
+            }
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                if (request.isForMainFrame && proxyTrafficBlocked()) {
+                    view.stopLoading()
+                    return true
+                }
                 val target = request.url
                 if (!request.isForMainFrame) return false
                 if (target.scheme != "https") {
@@ -409,6 +427,7 @@ class MainActivity : Activity() {
                     index == profiles.size -> showAddProxyDialog()
                     else -> {
                         proxyRequiredButUnavailable = true
+                        tabs.forEach { it.web.stopLoading() }
                         ProxyProfiles.activate(this, profiles[index]) { error ->
                             if (error == null) {
                                 proxyRequiredButUnavailable = false
