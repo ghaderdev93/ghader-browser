@@ -294,7 +294,7 @@ class MainActivity : Activity() {
         web.setDownloadListener(DownloadListener { downloadUrl, userAgent, disposition, mime, _ ->
             // Android DownloadManager does not inherit WebView's ProxyController route.
             // Block downloads in proxy-required mode rather than silently sending them direct.
-            if (proxyRequiredButUnavailable || ProxyProfiles.isRequired(this)) {
+            if (proxyTrafficBlocked() || ProxyProfiles.isRequired(this)) {
                 toast("التنزيل متوقف في وضع البروكسي حالياً لتجنب اتصال مباشر خارج البروكسي")
                 return@DownloadListener
             }
@@ -897,12 +897,16 @@ class MainActivity : Activity() {
 
     @Deprecated("Deprecated in Android")
     override fun onBackPressed() {
-        if (proxyTrafficBlocked()) {
-            toast("تم منع الاتصال: البروكسي غير متاح. أصلحه أو افصله يدوياً.")
-            return
-        }
         val web = current()?.web
-        if (web?.canGoBack() == true) web.goBack() else if (tabs.size > 1) closeCurrentTab() else super.onBackPressed()
+        if (web?.canGoBack() == true) {
+            withAvailableProxy { web.goBack() }
+        } else if (tabs.size > 1) {
+            // Closing a tab is local UI work and must remain possible even while
+            // proxy traffic is blocked; no network request is made here.
+            closeCurrentTab()
+        } else {
+            super.onBackPressed()
+        }
     }
 
     override fun onDestroy() {
