@@ -190,4 +190,15 @@ class ProxyProtocolTest {
         assertEquals(0xBB, request[24].toInt() and 0xff)
     }
 
+    @Test fun socks5RejectsIncompleteOrEmptyUsernamePasswordCredentials() {
+        assertThrows(IllegalArgumentException::class.java) {
+            Socks5Protocol.connect(ByteArrayInputStream(byteArrayOf()), ByteArrayOutputStream(),
+                "example.com", 443, "user", "")
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            Socks5Protocol.connect(ByteArrayInputStream(byteArrayOf()), ByteArrayOutputStream(),
+                "example.com", 443, "", "password")
+        }
+    }
+
 }
