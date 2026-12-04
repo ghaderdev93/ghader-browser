@@ -424,7 +424,7 @@ class MainActivity : Activity() {
         val username = field("اسم المستخدم (اختياري)")
         val password = field("كلمة المرور (اختياري)", android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD)
         val dialog = AlertDialog.Builder(this).setTitle("إضافة بروكسي").setView(panel)
-            .setMessage("إصدار WebView الحالي يدعم إعداد عنوان البروكسي، لكن المصادقة باسم مستخدم وكلمة مرور تحتاج طبقة اتصال إضافية وستضاف لاحقاً.")
+            .setMessage("يستخدم Ghader Browser وسيط اتصال محلياً للمصادقة مع بروكسي HTTP/HTTPS/SOCKS5. بيانات الدخول تحفظ مشفّرة على الجهاز.")
             .setNegativeButton("إلغاء", null).setPositiveButton("حفظ وتفعيل", null).create()
         dialog.setOnShowListener {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
@@ -435,8 +435,8 @@ class MainActivity : Activity() {
                     return@setOnClickListener
                 }
                 val scheme = type.selectedItem.toString()
-                if (username.text.isNotBlank() || password.text.isNotBlank()) {
-                    toast("المصادقة باسم المستخدم وكلمة المرور غير مدعومة بعد؛ لم يتم حفظ بيانات غير قابلة للاستخدام")
+                if (username.text.isBlank() != password.text.isBlank()) {
+                    toast("أدخل اسم المستخدم وكلمة المرور معاً")
                     return@setOnClickListener
                 }
                 val profile = ProxyProfile(name.text.toString().trim().ifBlank { "$scheme $h:$p" },
@@ -595,7 +595,7 @@ class MainActivity : Activity() {
             $proxyStatus
             • إعداد البروكسي يخص طلبات WebView فقط، وليس كل حركة الجهاز.
             • عند استعادة بروكسي محفوظ وفشل تفعيله، يمنع المتصفح فتح المواقع مباشرة.
-            • لا يوجد حتى الآن دعم مصادقة Proxy username/password.
+            • بيانات مصادقة البروكسي تمر عبر وسيط محلي؛ يلزم اختبار فعلي مع مزود الخدمة قبل الاعتماد عليها.
 
             غير متوفر أو غير مختبر بعد:
             • Kill Switch على مستوى كل حركة الشبكة
