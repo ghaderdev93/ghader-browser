@@ -430,7 +430,7 @@ class MainActivity : Activity() {
         val username = field("اسم المستخدم (اختياري)")
         val password = field("كلمة المرور (اختياري)", android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD)
         val dialog = AlertDialog.Builder(this).setTitle("إضافة بروكسي").setView(panel)
-            .setMessage("يستخدم Ghader Browser وسيط اتصال محلياً للمصادقة مع بروكسي HTTP/HTTPS/SOCKS5. بيانات الدخول تحفظ مشفّرة على الجهاز.")
+            .setMessage("يستخدم Ghader Browser وسيط اتصال محلياً للمصادقة مع بروكسي HTTP/HTTPS/SOCKS5. بيانات الدخول تحفظ مشفّرة على الجهاز. تنبيه: مصادقة HTTP وSOCKS5 العادية لا تشفّر بيانات الدخول أثناء إرسالها إلى خادم البروكسي؛ استخدم HTTPS Proxy عند توفره.")
             .setNegativeButton("إلغاء", null).setPositiveButton("حفظ وتفعيل", null).create()
         dialog.setOnShowListener {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
