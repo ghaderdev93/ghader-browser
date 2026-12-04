@@ -1,4 +1,4 @@
-name: GeckoView Engine Probe
+name: Ghader GeckoView Browser Build
 
 on:
   push:
@@ -12,7 +12,7 @@ permissions:
 
 jobs:
   build-geckoview-probe:
-    name: Resolve GeckoView and build Android probe
+    name: Build Ghader Android browser with GeckoView
     runs-on: ubuntu-latest
     timeout-minutes: 42
     steps:
@@ -49,10 +49,10 @@ jobs:
       - name: Build and test GeckoView integration probe
         run: gradle --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
 
-      - name: Upload GeckoView probe APK
+      - name: Upload Ghader GeckoView browser APK
         uses: actions/upload-artifact@v4
         with:
-          name: ghader-geckoview-engine-probe-debug
+          name: ghader-browser-geckoview-debug
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 7
@@ -62,10 +62,10 @@ jobs:
         shell: bash
         run: |
           {
-            echo "## GeckoView probe build"
+            echo "## Ghader Browser GeckoView build"
             echo
-            echo "This APK contains the pinned Mozilla GeckoView library and an isolated, non-launcher engine probe activity."
-            echo "The GeckoView probe uses the existing per-app Android VPN as its only SOCKS5 transport; no WebExtension proxy is installed by the probe."
-            echo "The existing launcher remains the legacy WebView screen. This artifact is not yet a production GeckoView browser."
-            echo "SOCKS5 authentication, remote DNS, browser-only fail-closed routing, profile isolation, downloads, private mode, and UI migration still require physical-device acceptance tests."
+            echo "This APK builds the launcher MainActivity using the pinned Mozilla GeckoView library. MainActivity hosts the GeckoView browser tab controller."
+            echo "SOCKS5 transport remains the per-app Android VpnService. No WebExtension proxy is installed."
+            echo "The main browser UI has been migrated to GeckoView, but this CI build is not a production acceptance test and must not be treated as device validation."
+            echo "SOCKS5 authentication, remote DNS, browser-only fail-closed routing, profile isolation, downloads, private mode, GeckoView storage clearing, and UI behavior still require physical-device acceptance tests."
           } >> "$GITHUB_STEP_SUMMARY"
