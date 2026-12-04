@@ -35,10 +35,6 @@ import android.widget.TextView
 import android.widget.Toast
 import org.json.JSONArray
 import org.json.JSONObject
-import androidx.webkit.ProxyController
-import androidx.webkit.ProxyConfig
-import androidx.webkit.WebViewFeature
-import java.util.concurrent.Executor
 
 class MainActivity : Activity() {
     private data class BrowserTab(val web: WebView, var title: String = "تبويب جديد", var url: String = HOME)
@@ -215,10 +211,6 @@ class MainActivity : Activity() {
                     return true
                 }
                 return false
-            }
-            override fun onReceivedHttpAuthRequest(view: WebView, handler: android.webkit.HttpAuthHandler, host: String, realm: String) {
-                val proxy = ProxyProfiles.active(this@MainActivity)
-                if (proxy != null && host.equals(proxy.host, ignoreCase = true) && proxy.username.isNotBlank()) handler.proceed(proxy.username, proxy.password) else handler.cancel()
             }
             override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
                 progress.visibility = View.VISIBLE
@@ -409,7 +401,7 @@ class MainActivity : Activity() {
         val username = field("اسم المستخدم (اختياري)")
         val password = field("كلمة المرور (اختياري)", android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD)
         val dialog = AlertDialog.Builder(this).setTitle("إضافة بروكسي").setView(panel)
-            .setMessage("بيانات الدخول تُحفظ مشفّرة محلياً. SOCKS5 مع اسم مستخدم وكلمة مرور غير مدعوم بعد في طبقة WebView الحالية.")
+            .setMessage("إصدار WebView الحالي يدعم إعداد عنوان البروكسي، لكن المصادقة باسم مستخدم وكلمة مرور تحتاج طبقة اتصال إضافية وستضاف لاحقاً.")
             .setNegativeButton("إلغاء", null).setPositiveButton("حفظ وتفعيل", null).create()
         dialog.setOnShowListener {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
@@ -420,12 +412,12 @@ class MainActivity : Activity() {
                     return@setOnClickListener
                 }
                 val scheme = type.selectedItem.toString()
-                if (scheme == "SOCKS5" && username.text.isNotBlank()) {
-                    toast("SOCKS5 مع بيانات دخول غير مدعوم حالياً؛ لم يتم حفظ الإعداد")
+                if (username.text.isNotBlank() || password.text.isNotBlank()) {
+                    toast("المصادقة باسم المستخدم وكلمة المرور غير مدعومة بعد؛ لم يتم حفظ بيانات غير قابلة للاستخدام")
                     return@setOnClickListener
                 }
                 val profile = ProxyProfile(name.text.toString().trim().ifBlank { "$scheme $h:$p" },
-                    h, p, scheme, username.text.toString(), password.text.toString())
+                    h, p, scheme, "", "")
                 ProxyProfiles.save(this, profile)
                 ProxyProfiles.activate(this, profile) { error ->
                     if (error == null) toast("تم حفظ البروكسي وتفعيله") else toast(error)
