@@ -62,4 +62,4 @@ Reject GeckoView as Ghader's production engine if:
 
 The GeckoView engine probe remains isolated and non-launcher. The existing launcher remains the WebView baseline. No production proxy support is claimed.
 
-The build branch now pins GeckoView `161.0.20261130185826`, AGP 9.6.0, Gradle 9.8.2, JDK 17 and Android API 37.0. AGP 9 uses built-in Kotlin, so the external `org.jetbrains.kotlin.android` plugin was removed to avoid duplicate Kotlin extension registration. GitHub Actions is checking the updated build and proxy extension. Physical-device acceptance tests remain mandatory.
+The build branch now pins GeckoView `161.0.20261130185826`, AGP 9.3.1, Gradle 9.5.0, JDK 17 and Android API 37.0. AGP 9 uses built-in Kotlin, so the external `org.jetbrains.kotlin.android` plugin remains removed. The Kotlin Gradle Plugin runtime is explicitly pinned to 2.4.21 to match current Kotlin metadata. GitHub Actions is checking the updated build and proxy extension. Physical-device acceptance tests remain mandatory.
