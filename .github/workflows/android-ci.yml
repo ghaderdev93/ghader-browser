@@ -94,8 +94,13 @@ jobs:
           echo "Cromite Android base: $release_marker"
           echo "Major-version gap: $major_gap"
           if (( major_gap > 1 )); then
-            echo "::error::Cromite Android candidate is $major_gap major versions behind Chrome Android Stable; candidate is blocked pending a current upstream base."
-            exit 1
+            echo "::warning::Cromite Android candidate is $major_gap major versions behind Chrome Android Stable; Cromite remains blocked for release."
+            {
+              echo "## Cromite release gate: BLOCKED"
+              echo
+              echo "The upstream candidate is $major_gap major versions behind Chrome Android Stable."
+              echo "This warning does not block the independent GeckoView build, but a Cromite release is not approved."
+            } >> "$GITHUB_STEP_SUMMARY"
           fi
           {
             echo "## Cromite upstream metadata"
