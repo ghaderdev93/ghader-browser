@@ -27,6 +27,7 @@ import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
+import org.mozilla.geckoview.GeckoView
 import android.webkit.ServiceWorkerClient
 import android.webkit.ServiceWorkerController
 import java.io.ByteArrayInputStream
@@ -47,9 +48,10 @@ import org.json.JSONObject
 import androidx.webkit.WebViewFeature
 
 class MainActivity : Activity() {
-    private data class BrowserTab(val web: WebView, var title: String = "تبويب جديد", var url: String = HOME)
-    private val tabs = mutableListOf<BrowserTab>()
-    private var active = 0
+    private lateinit var geckoView: GeckoView
+    private var geckoController: GeckoTabController? = null
+    private val tabs: List<GeckoTabController.Tab> get() = geckoController?.allTabs ?: emptyList()
+    private val active: Int get() = tabs.indexOfFirst { it.id == geckoController?.activeTab?.id }.coerceAtLeast(0)
     @Volatile private var proxyRequiredButUnavailable = false
     private lateinit var pageHost: FrameLayout
     private lateinit var address: EditText
@@ -191,6 +193,9 @@ class MainActivity : Activity() {
             clipToOutline = true
             elevation = dp(1).toFloat()
         }
+        geckoView = GeckoView(this)
+        pageHost.addView(geckoView, FrameLayout.LayoutParams(-1, -1))
+        initializeGeckoController()
         val pageParams = LinearLayout.LayoutParams(-1, 0, 1f)
         pageParams.topMargin = dp(12)
         pageParams.bottomMargin = dp(10)
@@ -202,9 +207,9 @@ class MainActivity : Activity() {
             setPadding(dp(4), dp(8), dp(4), dp(8))
             background = rounded(NAVY, 18)
         }
-        bottom.addView(bottomItem("‹", "رجوع") { withAvailableProxy { current()?.web?.let { if (it.canGoBack()) it.goBack() } } }, LinearLayout.LayoutParams(0, dp(54), 1f))
-        bottom.addView(bottomItem("›", "تقدم") { withAvailableProxy { current()?.web?.let { if (it.canGoForward()) it.goForward() } } }, LinearLayout.LayoutParams(0, dp(54), 1f))
-        bottom.addView(bottomItem("↻", "تحديث") { withAvailableProxy { current()?.web?.reload() } }, LinearLayout.LayoutParams(0, dp(54), 1f))
+        bottom.addView(bottomItem("‹", "رجوع") { withAvailableProxy { geckoController?.goBack() } }, LinearLayout.LayoutParams(0, dp(54), 1f))
+        bottom.addView(bottomItem("›", "تقدم") { withAvailableProxy { geckoController?.goForward() } }, LinearLayout.LayoutParams(0, dp(54), 1f))
+        bottom.addView(bottomItem("↻", "تحديث") { withAvailableProxy { geckoController?.reload() } }, LinearLayout.LayoutParams(0, dp(54), 1f))
         bottom.addView(bottomItem("▢", "التبويبات") { showTabs() }, LinearLayout.LayoutParams(0, dp(54), 1f))
         tabCount = label("1", 10f, ACCENT, true).apply { gravity = Gravity.CENTER }
         bottom.addView(tabCount, LinearLayout.LayoutParams(dp(18), dp(20)))
@@ -220,7 +225,32 @@ class MainActivity : Activity() {
         return item
     }
 
-    private fun current(): BrowserTab? = tabs.getOrNull(active)
+    private fun current(): GeckoTabController.Tab? = geckoController?.activeTab
+
+    private fun initializeGeckoController() {
+        geckoController?.destroy()
+        geckoController = GeckoTabController(GhaderGeckoRuntime.get(this), geckoView).also { controller ->
+            controller.onActiveTabChanged = { tab ->
+                address.setText(tab?.url ?: "")
+                if (::tabCount.isInitialized) tabCount.text = controller.allTabs.size.toString()
+            }
+            controller.onTabMetadataChanged = { tab ->
+                if (controller.activeTab?.id == tab.id) address.setText(tab.url)
+                if (::tabCount.isInitialized) tabCount.text = controller.allTabs.size.toString()
+            }
+            controller.onTabLoadProgress = { tab, value ->
+                if (controller.activeTab?.id == tab.id) {
+                    progress.progress = value
+                    progress.visibility = if (value >= 100) View.GONE else View.VISIBLE
+                }
+            }
+            controller.onTabLoadFinished = { tab, success ->
+                if (success) saveHistory(tab.url, tab.title)
+                if (controller.activeTab?.id == tab.id) progress.visibility = View.GONE
+            }
+        }
+        geckoController?.setHostActive(true)
+    }
 
     private fun proxyTrafficBlocked(): Boolean {
         // A persisted preference alone is not proof that the native tunnel is alive.
@@ -252,128 +282,18 @@ class MainActivity : Activity() {
     }
 
     private fun addTab(url: String) {
-        if (!GeckoNavigationPolicy.isAllowed(url)) {
-            toast("تم حظر عنوان غير آمن أو غير صالح")
-            return
+        if (!GeckoNavigationPolicy.isAllowed(url)) { toast("تم حظر عنوان غير آمن أو غير صالح"); return }
+        if (proxyTrafficBlocked()) { toast("التصفح متوقف لأن البروكسي المحفوظ غير متاح. أصلح البروكسي أو افصله يدوياً."); return }
+        try {
+            if (geckoController == null) initializeGeckoController()
+            geckoController?.createTab(url, select = true)
+            showActive()
+        } catch (error: Exception) {
+            toast("تعذّر فتح تبويب GeckoView: " + (error.message ?: "خطأ غير معروف"))
         }
-        if (proxyTrafficBlocked()) {
-            toast("التصفح متوقف لأن البروكسي المحفوظ غير متاح. أصلح البروكسي أو افصله يدوياً.")
-            return
-        }
-        val web = WebView(this)
-        web.settings.apply {
-            javaScriptEnabled = true
-            domStorageEnabled = true
-            loadsImagesAutomatically = true
-            javaScriptCanOpenWindowsAutomatically = false
-            setSupportMultipleWindows(false)
-            allowFileAccess = false
-            allowContentAccess = false
-            allowFileAccessFromFileURLs = false
-            allowUniversalAccessFromFileURLs = false
-            mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) safeBrowsingEnabled = true
-            textZoom = getSharedPreferences(PREFS, MODE_PRIVATE).getInt("text_zoom", 100)
-            userAgentString = selectedUserAgent(userAgentString)
-        }
-        CookieManager.getInstance().setAcceptThirdPartyCookies(web, false)
-        web.webViewClient = object : WebViewClient() {
-            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
-                // Enforce the secure-scheme policy before a main-frame or subresource
-                // request is sent; shouldOverrideUrlLoading alone does not cover every
-                // resource request initiated by page content.
-                if (!GeckoNavigationPolicy.isAllowed(request.url.toString())) {
-                    return WebResourceResponse(
-                        "text/plain", "UTF-8",  403,
-                        "Blocked by Ghader security policy",
-                        mapOf("Cache-Control" to "no-store"),
-                        ByteArrayInputStream(ByteArray(0))
-                    )
-                }
-                // Block main-frame and subresource requests while the required relay is unavailable.
-                return if (proxyTrafficBlocked()) blockedProxyResponse() else null
-            }
-            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
-                if (request.isForMainFrame && proxyTrafficBlocked()) {
-                    view.stopLoading()
-                    return true
-                }
-                val target = request.url
-                if (!request.isForMainFrame) return false
-                if (!GeckoNavigationPolicy.isAllowed(target.toString())) {
-                    toast("تم حظر عنوان غير آمن أو غير صالح")
-                    return true
-                }
-                return false
-            }
-            override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
-                if (url != null && !GeckoNavigationPolicy.isAllowed(url)) {
-                    view.stopLoading()
-                    toast("تم إيقاف إعادة توجيه إلى عنوان غير آمن")
-                    return
-                }
-                progress.visibility = View.VISIBLE
-                progress.progress = 8
-                if (tabs.indexOfFirst { it.web === view } == active) address.setText(url ?: "")
-            }
-            override fun onPageFinished(view: WebView, url: String?) {
-                progress.visibility = View.GONE
-                val tab = tabs.firstOrNull { it.web === view }
-                if (tab != null) {
-                    tab.url = url ?: tab.url
-                    tab.title = view.title?.takeIf { it.isNotBlank() } ?: tab.url
-                    if (tabs.indexOf(tab) == active) address.setText(tab.url)
-                    saveHistory(tab.url, tab.title)
-                }
-            }
-        }
-        web.webChromeClient = object : WebChromeClient() {
-            override fun onProgressChanged(view: WebView, value: Int) {
-                progress.progress = value
-                progress.visibility = if (value >= 100) View.GONE else View.VISIBLE
-            }
-            override fun onReceivedTitle(view: WebView, title: String?) {
-                tabs.firstOrNull { it.web === view }?.title = title ?: "تبويب جديد"
-            }
-        }
-        web.setDownloadListener(DownloadListener { downloadUrl, userAgent, disposition, mime, _ ->
-            // Android DownloadManager does not inherit WebView's ProxyController route.
-            // Block downloads in proxy-required mode rather than silently sending them direct.
-            if (proxyTrafficBlocked() || ProxyProfiles.isRequired(this)) {
-                toast("التنزيل متوقف في وضع البروكسي حالياً لتجنب اتصال مباشر خارج البروكسي")
-                return@DownloadListener
-            }
-            val uri = runCatching { Uri.parse(downloadUrl) }.getOrNull()
-            if (uri?.scheme != "https" || uri.host.isNullOrBlank()) {
-                toast("تم حظر تنزيل غير آمن")
-                return@DownloadListener
-            }
-            val name = URLUtil.guessFileName(downloadUrl, disposition, mime).take(120)
-            AlertDialog.Builder(this)
-                .setTitle("تأكيد التنزيل")
-                .setMessage("الملف: $name\nالمصدر: ${uri.host}\n\nلا تفتح الملفات من مصادر غير موثوقة.")
-                .setNegativeButton("إلغاء", null)
-                .setPositiveButton("تنزيل") { _, _ ->
-                    runCatching {
-                        val request = DownloadManager.Request(uri).setTitle(name)
-                            .setDescription("Ghader Browser")
-                            .addRequestHeader("User-Agent", userAgent)
-                            .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-                            .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, name)
-                        (getSystemService(DOWNLOAD_SERVICE) as DownloadManager).enqueue(request)
-                        toast("بدأ التنزيل")
-                    }.onFailure { toast("تعذّر بدء التنزيل") }
-                }.show()
-        })
-        tabs.add(BrowserTab(web))
-        active = tabs.lastIndex
-        pageHost.addView(web, FrameLayout.LayoutParams(-1, -1))
-        showActive()
-        web.loadUrl(url)
     }
 
     private fun showActive() {
-        tabs.forEachIndexed { index, tab -> tab.web.visibility = if (index == active) View.VISIBLE else View.GONE }
         current()?.let { address.setText(it.url) }
         if (::tabCount.isInitialized) tabCount.text = tabs.size.toString()
     }
@@ -393,7 +313,7 @@ class MainActivity : Activity() {
         }
         val uri = runCatching { Uri.parse(target) }.getOrNull()
         if (!GeckoNavigationPolicy.isAllowed(target)) { toast("عنوان HTTPS غير صالح أو يحتوي بيانات اعتماد"); return }
-        current()?.web?.loadUrl(target) ?: addTab(target)
+        if (current() != null) geckoController?.navigate(target) else addTab(target)
     }
 
     private fun searchUrl(query: String): String {
@@ -444,9 +364,8 @@ class MainActivity : Activity() {
             .setMessage("سيتم إغلاق جميع التبويبات ومسح ملفات تعريف الارتباط وبيانات المواقع والذاكرة المؤقتة لهذا المتصفح، ثم فتح صفحة جديدة. ستخرج من حساباتك المفتوحة. لن يتم تغيير عنوان IP أو ضمان أن تعتبرك المواقع جهازاً جديداً.")
             .setNegativeButton("إلغاء", null)
             .setPositiveButton("بدء جلسة جديدة") { _, _ ->
-                tabs.forEach { it.web.stopLoading(); it.web.destroy() }
-                tabs.clear()
-                pageHost.removeAllViews()
+                geckoController?.destroy()
+                initializeGeckoController()
                 android.webkit.WebStorage.getInstance().deleteAllData()
                 CookieManager.getInstance().removeAllCookies {
                     CookieManager.getInstance().flush()
@@ -472,7 +391,7 @@ class MainActivity : Activity() {
                     index == profiles.size -> showAddProxyDialog()
                     else -> {
                         proxyRequiredButUnavailable = true
-                        tabs.forEach { it.web.stopLoading() }
+                        geckoController?.stop()
                         activateVpnProfile(profiles[index])
                     }
                 }
@@ -799,21 +718,17 @@ class MainActivity : Activity() {
         val rows = tabs.mapIndexed { i, tab -> "${i + 1}. ${tab.title.take(38)}" }.toMutableList()
         rows.add("＋ فتح تبويب جديد")
         AlertDialog.Builder(this).setTitle("التبويبات (${tabs.size})").setItems(rows.toTypedArray()) { _, index ->
-            if (index == tabs.size) addTab(HOME) else { active = index; showActive() }
+            if (index == tabs.size) addTab(HOME) else geckoController?.selectTab(tabs[index].id)
         }.setNeutralButton("إغلاق التبويب الحالي") { _, _ -> closeCurrentTab() }
             .setNegativeButton("تم", null).show()
     }
 
     private fun closeCurrentTab() {
         if (tabs.size <= 1) {
-            withAvailableProxy { current()?.web?.loadUrl(HOME) }
+            withAvailableProxy { current()?.let { geckoController?.navigate(HOME, it.id) } }
             return
         }
-        val removed = tabs.removeAt(active)
-        pageHost.removeView(removed.web)
-        removed.web.stopLoading()
-        removed.web.destroy()
-        active = (active - 1).coerceAtLeast(0)
+        current()?.let { geckoController?.closeTab(it.id) }
         showActive()
     }
 
@@ -951,7 +866,7 @@ class MainActivity : Activity() {
         val selected = zooms.indexOf(saved).coerceAtLeast(2)
         AlertDialog.Builder(this).setTitle("حجم النص").setSingleChoiceItems(values, selected) { dialog, which ->
             getSharedPreferences(PREFS, MODE_PRIVATE).edit().putInt("text_zoom", zooms[which]).apply()
-            tabs.forEach { it.web.settings.textZoom = zooms[which] }
+            toast("سيُطبّق تكبير النص عبر إعدادات GeckoView في تحديث لاحق")
             dialog.dismiss()
         }.setNegativeButton("إلغاء", null).show()
     }
@@ -970,14 +885,13 @@ class MainActivity : Activity() {
     }
 
     private fun clearBrowsingData() {
-        tabs.forEach { it.web.stopLoading(); it.web.clearHistory(); it.web.clearCache(true); it.web.clearFormData() }
-        android.webkit.WebStorage.getInstance().deleteAllData()
+        geckoController?.stop()
         SecureStorage.remove(this, HISTORY)
         SecureStorage.remove(this, BOOKMARKS)
         CookieManager.getInstance().removeAllCookies {
             CookieManager.getInstance().flush()
             runOnUiThread {
-                withAvailableProxy { current()?.let { it.url = HOME; it.title = "الصفحة الرئيسية"; it.web.loadUrl(HOME) } }
+                withAvailableProxy { current()?.let { geckoController?.navigate(HOME, it.id) } }
                 toast("اكتمل حذف بيانات التصفح")
             }
         }
@@ -1010,9 +924,8 @@ class MainActivity : Activity() {
             if (tabs.size > 1) closeCurrentTab() else super.onBackPressed()
             return
         }
-        val web = current()?.web
-        if (web?.canGoBack() == true) {
-            web.goBack()
+        if (geckoController?.goBack() == true) {
+            return
         } else if (tabs.size > 1) {
             closeCurrentTab()
         } else {
@@ -1020,9 +933,19 @@ class MainActivity : Activity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        geckoController?.setHostActive(true)
+    }
+
+    override fun onPause() {
+        geckoController?.setHostActive(false)
+        super.onPause()
+    }
+
     override fun onDestroy() {
-        tabs.forEach { it.web.stopLoading(); it.web.destroy() }
-        tabs.clear()
+        geckoController?.setHostActive(false)
+        geckoController?.destroy()
         super.onDestroy()
     }
 }
