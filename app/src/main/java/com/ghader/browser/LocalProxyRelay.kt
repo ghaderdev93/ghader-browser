@@ -22,6 +22,7 @@ import javax.net.ssl.SSLSocketFactory
 internal class LocalProxyRelay(private val profile: ProxyProfile) : Closeable {
     private val server = ServerSocket(0, 64, InetAddress.getByName("127.0.0.1"))
     private val workers: ExecutorService = Executors.newCachedThreadPool()
+    private val activeSockets = java.util.concurrent.ConcurrentHashMap.newKeySet<Socket>()
     @Volatile private var closed = false
     val port: Int get() = server.localPort
 
@@ -31,6 +32,7 @@ internal class LocalProxyRelay(private val profile: ProxyProfile) : Closeable {
                 try {
                     val client = server.accept()
                     client.tcpNoDelay = true
+                    activeSockets.add(client)
                     workers.execute { handle(client) }
                 } catch (_: Exception) {
                     if (!closed) close()
@@ -55,6 +57,7 @@ internal class LocalProxyRelay(private val profile: ProxyProfile) : Closeable {
             }
             val target = parseAuthority(parts[1])
             upstream = connectUpstream()
+            activeSockets.add(upstream)
             upstream.tcpNoDelay = true
             upstream.soTimeout = 30_000
             when (profile.type) {
@@ -74,7 +77,8 @@ internal class LocalProxyRelay(private val profile: ProxyProfile) : Closeable {
                 out.flush()
             }
         } finally {
-            runCatching { upstream?.close() }
+            upstream?.let { activeSockets.remove(it); runCatching { it.close() } }
+            activeSockets.remove(client)
             runCatching { client.close() }
         }
     }
@@ -209,6 +213,8 @@ internal class LocalProxyRelay(private val profile: ProxyProfile) : Closeable {
         if (closed) return
         closed = true
         runCatching { server.close() }
+        activeSockets.toList().forEach { runCatching { it.close() } }
+        activeSockets.clear()
         workers.shutdownNow()
     }
 }
