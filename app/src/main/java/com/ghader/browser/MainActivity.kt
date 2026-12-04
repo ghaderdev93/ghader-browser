@@ -263,6 +263,17 @@ class MainActivity : Activity() {
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, false)
         web.webViewClient = object : WebViewClient() {
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
+                // Enforce the secure-scheme policy before a main-frame or subresource
+                // request is sent; shouldOverrideUrlLoading alone does not cover every
+                // resource request initiated by page content.
+                if (!GeckoNavigationPolicy.isAllowed(request.url.toString())) {
+                    return WebResourceResponse(
+                        "text/plain", "UTF-8",  blockedResponseStatus(),
+                        "Blocked by Ghader security policy",
+                        mapOf("Cache-Control" to "no-store"),
+                        ByteArrayInputStream(ByteArray(0))
+                    )
+                }
                 // Block main-frame and subresource requests while the required relay is unavailable.
                 return if (proxyTrafficBlocked()) blockedProxyResponse() else null
             }
