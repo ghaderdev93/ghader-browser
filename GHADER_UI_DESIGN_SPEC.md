@@ -74,3 +74,7 @@ Ghader Browser must feel like a polished, technical, privacy-focused browser fro
 ## Non-negotiable rule
 
 Do not sacrifice clarity or trust for visual effects. The browser should look premium, technical, calm, and credible. Functional correctness and security remain higher priority than decoration.
+
+## Current implementation status — 2026-12-04
+
+This specification is a design requirement, not evidence that the current app already meets it. The existing `MainActivity.kt` still renders a WebView-based screen using text glyphs/emoji in several controls and AlertDialog-based menus. It does not yet satisfy the premium native Chromium UI requirements above. Do not label the current APK as the final Ghader Browser UI. The actual implementation must be built on the approved Chromium Android browser UI and reviewed with real device screenshots in Arabic/English and light/dark themes.
