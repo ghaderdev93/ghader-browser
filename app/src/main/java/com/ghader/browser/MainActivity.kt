@@ -433,6 +433,10 @@ class MainActivity : Activity() {
             toast("نفق VPN الحالي يدعم SOCKS5 فقط. اختر ملف SOCKS5.")
             return
         }
+        if (runCatching { VpnRoutePlanner.endpointPrefix(profile.host) }.isFailure) {
+            toast("نفق VPN يتطلب عنوان IP رقمي لخادم SOCKS5، وليس اسم نطاق. يمكنك استخدام اسم النطاق في وضع البروكسي العادي.")
+            return
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), NOTIFICATION_PERMISSION_REQUEST_CODE)
