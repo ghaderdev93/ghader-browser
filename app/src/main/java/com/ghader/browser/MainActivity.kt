@@ -3,7 +3,10 @@ package com.ghader.browser
 import android.app.Activity
 import android.app.AlertDialog
 import android.app.DownloadManager
+import android.content.res.ColorStateList
 import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -13,125 +16,165 @@ import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.webkit.CookieManager
 import android.webkit.DownloadListener
-import android.webkit.SafeBrowsingResponse
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.webkit.URLUtil
-import android.widget.Button
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ProgressBar
+import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import org.json.JSONArray
 
 class MainActivity : Activity() {
-    private data class BrowserTab(val web: WebView, var title: String = "علامة تبويب", var url: String = HOME)
+    private data class BrowserTab(val web: WebView, var title: String = "تبويب جديد", var url: String = HOME)
     private val tabs = mutableListOf<BrowserTab>()
     private var active = 0
     private lateinit var pageHost: FrameLayout
     private lateinit var address: EditText
     private lateinit var progress: ProgressBar
-    private lateinit var tabButton: Button
+    private lateinit var tabCount: TextView
 
     companion object {
-        private const val HOME = "https://www.google.com"
+        private const val HOME = "https://duckduckgo.com"
         private const val HISTORY = "history"
         private const val BOOKMARKS = "bookmarks"
-        private const val NAVY = 0xFF142B52.toInt()
-        private const val GOLD = 0xFFD5A84B.toInt()
+        private const val PREFS = "ghader_browser_settings"
+        private const val NAVY = 0xFF101C32.toInt()
+        private const val PANEL = 0xFF182943.toInt()
+        private const val ACCENT = 0xFF62D6C8.toInt()
+        private const val GOLD = 0xFFE3B85C.toInt()
+        private const val MUTED = 0xFF8FA1B8.toInt()
+        private const val BG = 0xFFF3F6FA.toInt()
+        private const val WHITE = Color.WHITE
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         WebView.setWebContentsDebuggingEnabled(false)
         CookieManager.getInstance().setAcceptCookie(true)
-        // Remove legacy plaintext browsing metadata left by earlier prototype builds.
-        getSharedPreferences("ghader_browser", MODE_PRIVATE).edit()
-            .remove("history")
-            .remove("bookmarks")
-            .apply()
+        getSharedPreferences("ghader_browser", MODE_PRIVATE).edit().remove(HISTORY).remove(BOOKMARKS).apply()
         buildInterface()
         addTab(HOME)
     }
 
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
+    private fun rounded(color: Int, radius: Int): GradientDrawable =
+        GradientDrawable().apply { setColor(color); cornerRadius = dp(radius).toFloat() }
+
+    private fun label(text: String, size: Float, color: Int, bold: Boolean = false): TextView =
+        TextView(this).apply {
+            this.text = text
+            textSize = size
+            setTextColor(color)
+            if (bold) setTypeface(typeface, Typeface.BOLD)
+            gravity = Gravity.CENTER_VERTICAL
+        }
+
+    private fun action(text: String, onClick: () -> Unit, primary: Boolean = false): TextView =
+        label(text, 14f, if (primary) NAVY else WHITE, true).apply {
+            gravity = Gravity.CENTER
+            setPadding(dp(14), dp(10), dp(14), dp(10))
+            background = rounded(if (primary) ACCENT else PANEL, 14)
+            setOnClickListener { onClick() }
+        }
+
     private fun buildInterface() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.WHITE)
+            setPadding(dp(14), dp(8), dp(14), dp(8))
+            setBackgroundColor(BG)
         }
-        val header = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(10, 10, 10, 6)
-            setBackgroundColor(NAVY)
+        val top = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(4), dp(8), dp(4), dp(12))
         }
-        val brand = TextView(this).apply {
-            text = "غــديــر"
-            textSize = 19f
-            setTextColor(GOLD)
+        val brand = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        brand.addView(label("GHADER", 19f, NAVY, true))
+        brand.addView(label("BROWSER", 10f, 0xFF60738D.toInt(), true))
+        top.addView(brand, LinearLayout.LayoutParams(0, -2, 1f))
+        top.addView(action("☰", { showMainMenu() }))
+        root.addView(top)
+
+        val searchCard = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(10), dp(6), dp(6), dp(6))
+            background = rounded(WHITE, 18)
+            elevation = dp(2).toFloat()
+        }
+        val searchBrand = label("G", 18f, NAVY, true).apply {
             gravity = Gravity.CENTER
-            setPadding(0, 2, 0, 8)
+            background = rounded(ACCENT, 12)
         }
-        header.addView(brand, LinearLayout.LayoutParams(-1, -2))
-        val addressRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        searchCard.addView(searchBrand, LinearLayout.LayoutParams(dp(38), dp(38)))
         address = EditText(this).apply {
-            hint = "ابحث أو اكتب عنوان الموقع"
+            hint = "ابحث عبر Ghader Search أو اكتب عنواناً"
             textSize = 14f
             setSingleLine(true)
-            setTextColor(Color.BLACK)
-            setHintTextColor(0xFF777777.toInt())
-            setPadding(14, 0, 14, 0)
-            setBackgroundColor(Color.WHITE)
+            setTextColor(NAVY)
+            setHintTextColor(MUTED)
+            setPadding(dp(10), 0, dp(8), 0)
+            setBackgroundColor(Color.TRANSPARENT)
             imeOptions = EditorInfo.IME_ACTION_GO
-            setOnEditorActionListener { _, action, _ ->
-                if (action == EditorInfo.IME_ACTION_GO || action == EditorInfo.IME_ACTION_DONE) {
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
+            setOnEditorActionListener { _, id, _ ->
+                if (id == EditorInfo.IME_ACTION_GO || id == EditorInfo.IME_ACTION_DONE) {
                     navigate(text.toString()); true
                 } else false
             }
         }
-        addressRow.addView(address, LinearLayout.LayoutParams(0, 48, 1f))
-        addressRow.addView(button("اذهب") { navigate(address.text.toString()) }, LinearLayout.LayoutParams(64, 48))
-        header.addView(addressRow)
+        searchCard.addView(address, LinearLayout.LayoutParams(0, dp(48), 1f))
+        searchCard.addView(action("اذهب", { navigate(address.text.toString()) }, true))
+        root.addView(searchCard)
+
         progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
             max = 100
-            progressTintList = android.content.res.ColorStateList.valueOf(GOLD)
+            progressTintList = ColorStateList.valueOf(0xFF20A99B.toInt())
             visibility = View.GONE
         }
-        header.addView(progress, LinearLayout.LayoutParams(-1, 3))
-        root.addView(header)
+        root.addView(progress, LinearLayout.LayoutParams(-1, dp(3)))
 
-        pageHost = FrameLayout(this).apply { setBackgroundColor(Color.WHITE) }
-        root.addView(pageHost, LinearLayout.LayoutParams(-1, 0, 1f))
-
-        val actions = LinearLayout(this).apply {
-            gravity = Gravity.CENTER
-            setPadding(4, 6, 4, 6)
-            setBackgroundColor(0xFFF4F6FA.toInt())
+        pageHost = FrameLayout(this).apply {
+            setBackgroundColor(WHITE)
+            background = rounded(WHITE, 18)
+            clipToOutline = true
+            elevation = dp(1).toFloat()
         }
-        actions.addView(button("رجوع") { current()?.web?.let { if (it.canGoBack()) it.goBack() } })
-        actions.addView(button("تقدّم") { current()?.web?.let { if (it.canGoForward()) it.goForward() } })
-        actions.addView(button("تحديث") { current()?.web?.reload() })
-        actions.addView(button("مفضلة") { showBookmarks() })
-        actions.addView(button("السجل") { showHistory() })
-        actions.addView(button("مسح") { showClearDataDialog() })
-        tabButton = button("تبويبات 1") { showTabs() }
-        actions.addView(tabButton)
-        actions.addView(button("+") { addTab(HOME) })
-        root.addView(actions)
+        val pageParams = LinearLayout.LayoutParams(-1, 0, 1f)
+        pageParams.topMargin = dp(12)
+        pageParams.bottomMargin = dp(10)
+        root.addView(pageHost, pageParams)
+
+        val bottom = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(dp(4), dp(8), dp(4), dp(8))
+            background = rounded(NAVY, 18)
+        }
+        bottom.addView(bottomItem("‹", "رجوع") { current()?.web?.let { if (it.canGoBack()) it.goBack() } }, LinearLayout.LayoutParams(0, dp(54), 1f))
+        bottom.addView(bottomItem("›", "تقدم") { current()?.web?.let { if (it.canGoForward()) it.goForward() } }, LinearLayout.LayoutParams(0, dp(54), 1f))
+        bottom.addView(bottomItem("↻", "تحديث") { current()?.web?.reload() }, LinearLayout.LayoutParams(0, dp(54), 1f))
+        bottom.addView(bottomItem("▢", "التبويبات") { showTabs() }, LinearLayout.LayoutParams(0, dp(54), 1f))
+        tabCount = label("1", 10f, ACCENT, true).apply { gravity = Gravity.CENTER }
+        bottom.addView(tabCount, LinearLayout.LayoutParams(dp(18), dp(20)))
+        bottom.addView(bottomItem("＋", "جديد") { addTab(HOME) }, LinearLayout.LayoutParams(0, dp(54), 1f))
+        root.addView(bottom)
         setContentView(root)
     }
 
-    private fun button(label: String, action: () -> Unit) = Button(this).apply {
-        text = label
-        textSize = 11f
-        isAllCaps = false
-        setTextColor(NAVY)
-        setPadding(3, 0, 3, 0)
-        setOnClickListener { action() }
+    private fun bottomItem(symbol: String, caption: String, click: () -> Unit): View {
+        val item = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; setOnClickListener { click() } }
+        item.addView(label(symbol, 23f, ACCENT, true).apply { gravity = Gravity.CENTER })
+        item.addView(label(caption, 10f, WHITE).apply { gravity = Gravity.CENTER })
+        return item
     }
 
     private fun current(): BrowserTab? = tabs.getOrNull(active)
@@ -150,26 +193,25 @@ class MainActivity : Activity() {
             allowUniversalAccessFromFileURLs = false
             mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) safeBrowsingEnabled = true
+            textZoom = getSharedPreferences(PREFS, MODE_PRIVATE).getInt("text_zoom", 100)
+            userAgentString = selectedUserAgent(this@MainActivity, userAgentString)
         }
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, false)
-
         web.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val target = request.url
                 if (!request.isForMainFrame) return false
                 if (target.scheme != "https") {
-                    Toast.makeText(this@MainActivity, "تم حظر اتصال غير مشفر أو رابط خارجي", Toast.LENGTH_SHORT).show()
+                    toast("تم حظر اتصال غير مشفر")
                     return true
                 }
                 return false
             }
-
             override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
                 progress.visibility = View.VISIBLE
-                progress.progress = 5
-                address.setText(url ?: "")
+                progress.progress = 8
+                if (tabs.indexOfFirst { it.web === view } == active) address.setText(url ?: "")
             }
-
             override fun onPageFinished(view: WebView, url: String?) {
                 progress.visibility = View.GONE
                 val tab = tabs.firstOrNull { it.web === view }
@@ -182,45 +224,36 @@ class MainActivity : Activity() {
             }
         }
         web.webChromeClient = object : WebChromeClient() {
-            override fun onProgressChanged(view: WebView, newProgress: Int) {
-                progress.progress = newProgress
-                progress.visibility = if (newProgress >= 100) View.GONE else View.VISIBLE
+            override fun onProgressChanged(view: WebView, value: Int) {
+                progress.progress = value
+                progress.visibility = if (value >= 100) View.GONE else View.VISIBLE
             }
             override fun onReceivedTitle(view: WebView, title: String?) {
-                tabs.firstOrNull { it.web === view }?.title = title ?: "علامة تبويب"
+                tabs.firstOrNull { it.web === view }?.title = title ?: "تبويب جديد"
             }
         }
-        web.setDownloadListener(DownloadListener { downloadUrl, userAgent, contentDisposition, mimeType, _ ->
-            val downloadUri = runCatching { Uri.parse(downloadUrl) }.getOrNull()
-            if (downloadUri?.scheme != "https" || downloadUri.host.isNullOrBlank()) {
-                Toast.makeText(this, "تم حظر تنزيل غير مشفر أو غير صالح", Toast.LENGTH_SHORT).show()
+        web.setDownloadListener(DownloadListener { downloadUrl, userAgent, disposition, mime, _ ->
+            val uri = runCatching { Uri.parse(downloadUrl) }.getOrNull()
+            if (uri?.scheme != "https" || uri.host.isNullOrBlank()) {
+                toast("تم حظر تنزيل غير آمن")
                 return@DownloadListener
             }
-            val suggestedName = URLUtil.guessFileName(downloadUrl, contentDisposition, mimeType)
-                .map { ch -> if (ch == '/' || ch.code == 92 || ch in listOf(':', '*', '?', '"', '<', '>', '|')) '_' else ch }.joinToString("")
-                .take(120)
-                .ifBlank { "download-${System.currentTimeMillis()}" }
-            val typeLabel = mimeType?.takeIf { it.isNotBlank() } ?: "نوع الملف غير معروف"
+            val name = URLUtil.guessFileName(downloadUrl, disposition, mime).take(120)
             AlertDialog.Builder(this)
                 .setTitle("تأكيد التنزيل")
-                .setMessage("الملف: $suggestedName\nالنوع: $typeLabel\nالمصدر: ${downloadUri.host}\n\nلا تفتح الملفات التي لا تثق بمصدرها.")
+                .setMessage("الملف: $name\nالمصدر: ${uri.host}\n\nلا تفتح الملفات من مصادر غير موثوقة.")
                 .setNegativeButton("إلغاء", null)
                 .setPositiveButton("تنزيل") { _, _ ->
-                    try {
-                        val request = DownloadManager.Request(downloadUri)
-                            .setTitle(suggestedName)
-                            .setDescription("تنزيل بواسطة متصفح غدير")
-                            .setMimeType(mimeType)
+                    runCatching {
+                        val request = DownloadManager.Request(uri).setTitle(name)
+                            .setDescription("Ghader Browser")
                             .addRequestHeader("User-Agent", userAgent)
                             .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-                            .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, suggestedName)
+                            .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, name)
                         (getSystemService(DOWNLOAD_SERVICE) as DownloadManager).enqueue(request)
-                        Toast.makeText(this, "بدأ التنزيل", Toast.LENGTH_SHORT).show()
-                    } catch (_: Exception) {
-                        Toast.makeText(this, "تعذّر بدء التنزيل", Toast.LENGTH_SHORT).show()
-                    }
-                }
-                .show()
+                        toast("بدأ التنزيل")
+                    }.onFailure { toast("تعذّر بدء التنزيل") }
+                }.show()
         })
         tabs.add(BrowserTab(web))
         active = tabs.lastIndex
@@ -231,42 +264,70 @@ class MainActivity : Activity() {
 
     private fun showActive() {
         tabs.forEachIndexed { index, tab -> tab.web.visibility = if (index == active) View.VISIBLE else View.GONE }
-        current()?.let {
-            address.setText(it.url)
-            tabButton.text = "تبويبات ${tabs.size}"
-        }
+        current()?.let { address.setText(it.url) }
+        if (::tabCount.isInitialized) tabCount.text = tabs.size.toString()
     }
 
     private fun navigate(input: String) {
         val value = input.trim()
         if (value.isEmpty()) return
         val target = when {
-            value.startsWith("https://", ignoreCase = true) -> value
-            value.startsWith("http://", ignoreCase = true) -> {
-                Toast.makeText(this, "المتصفح يسمح حالياً باتصالات HTTPS فقط", Toast.LENGTH_LONG).show()
-                return
-            }
-            value.contains(" ") || !value.contains(".") -> "https://www.google.com/search?q=" + Uri.encode(value)
+            value.startsWith("https://", true) -> value
+            value.startsWith("http://", true) -> { toast("الاتصالات المسموح بها حالياً HTTPS فقط"); return }
+            value.contains(" ") || !value.contains(".") -> searchUrl(value)
             else -> "https://$value"
         }
         val uri = runCatching { Uri.parse(target) }.getOrNull()
-        if (uri?.scheme != "https" || uri.host.isNullOrBlank()) {
-            Toast.makeText(this, "عنوان الموقع غير صالح", Toast.LENGTH_SHORT).show()
-            return
-        }
+        if (uri?.scheme != "https" || uri.host.isNullOrBlank()) { toast("عنوان غير صالح"); return }
         current()?.web?.loadUrl(target) ?: addTab(target)
+    }
+
+    private fun searchUrl(query: String): String {
+        val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
+        val provider = prefs.getString("search_provider", "DuckDuckGo") ?: "DuckDuckGo"
+        val base = when (provider) {
+            "Bing" -> "https://www.bing.com/search?q="
+            "Google" -> "https://www.google.com/search?q="
+            else -> "https://duckduckgo.com/?q="
+        }
+        return base + Uri.encode(query)
+    }
+
+    private fun showMainMenu() {
+        val entries = arrayOf(
+            "＋  تبويب جديد",
+            "▣  التبويبات وإغلاق التبويب الحالي",
+            "☆  المفضلة",
+            "◷  سجل التصفح",
+            "⇩  التنزيلات",
+            "⌫  حذف بيانات التصفح",
+            "🛡  الحماية والخصوصية",
+            "⚙  إعدادات المتصفح",
+            "إغلاق المتصفح"
+        )
+        AlertDialog.Builder(this).setTitle("GHADER BROWSER").setItems(entries) { _, which ->
+            when (which) {
+                0 -> addTab(HOME)
+                1 -> showTabs()
+                2 -> showBookmarks()
+                3 -> showHistory()
+                4 -> showDownloadsInfo()
+                5 -> showClearDataDialog()
+                6 -> showProtection()
+                7 -> showSettings()
+                8 -> finish()
+            }
+        }.setNegativeButton("إغلاق القائمة", null).show()
     }
 
     private fun showTabs() {
         if (tabs.isEmpty()) return
-        val names = tabs.mapIndexed { i, tab -> "${i + 1}. ${tab.title}" }.toMutableList()
-        names.add("＋ فتح تبويب جديد")
-        AlertDialog.Builder(this).setTitle("علامات التبويب")
-            .setItems(names.toTypedArray()) { _, which ->
-                if (which == tabs.size) addTab(HOME) else { active = which; showActive() }
-            }
-            .setNegativeButton("إغلاق التبويب الحالي") { _, _ -> closeCurrentTab() }
-            .show()
+        val rows = tabs.mapIndexed { i, tab -> "${i + 1}. ${tab.title.take(38)}" }.toMutableList()
+        rows.add("＋ فتح تبويب جديد")
+        AlertDialog.Builder(this).setTitle("التبويبات (${tabs.size})").setItems(rows.toTypedArray()) { _, index ->
+            if (index == tabs.size) addTab(HOME) else { active = index; showActive() }
+        }.setNeutralButton("إغلاق التبويب الحالي") { _, _ -> closeCurrentTab() }
+            .setNegativeButton("تم", null).show()
     }
 
     private fun closeCurrentTab() {
@@ -284,67 +345,152 @@ class MainActivity : Activity() {
 
     private fun showBookmarks() {
         val items = readList(BOOKMARKS)
-        val labels = items.map { it.substringAfter("|") }.toMutableList()
-        labels.add("＋ حفظ الصفحة الحالية")
-        AlertDialog.Builder(this).setTitle("المفضلة").setItems(labels.toTypedArray()) { _, which ->
-            if (which == items.size) {
-                current()?.let { saveUnique(BOOKMARKS, it.url + "|" + it.title); Toast.makeText(this, "تمت الإضافة للمفضلة", Toast.LENGTH_SHORT).show() }
-            } else navigate(items[which].substringBefore("|"))
+        val rows = items.map { it.substringAfter("|") }.toMutableList()
+        rows.add("＋ حفظ الصفحة الحالية")
+        AlertDialog.Builder(this).setTitle("المفضلة").setItems(rows.toTypedArray()) { _, index ->
+            if (index == items.size) current()?.let {
+                saveUnique(BOOKMARKS, it.url + "|" + it.title); toast("أضيفت للمفضلة")
+            } else navigate(items[index].substringBefore("|"))
         }.setNegativeButton("إغلاق", null).show()
     }
 
     private fun showHistory() {
         val items = readList(HISTORY).asReversed()
-        if (items.isEmpty()) {
-            Toast.makeText(this, "السجل فارغ", Toast.LENGTH_SHORT).show()
-            return
-        }
-        val labels = items.map { it.substringAfter("|") + "\n" + it.substringBefore("|") }.toTypedArray()
-        AlertDialog.Builder(this).setTitle("سجل التصفح").setItems(labels) { _, which ->
-            navigate(items[which].substringBefore("|"))
-        }.setNeutralButton("مسح السجل") { _, _ -> SecureStorage.remove(this, HISTORY) }
+        if (items.isEmpty()) { toast("السجل فارغ"); return }
+        val rows = items.map { it.substringAfter("|") + "\n" + it.substringBefore("|") }.toTypedArray()
+        AlertDialog.Builder(this).setTitle("سجل التصفح").setItems(rows) { _, index -> navigate(items[index].substringBefore("|")) }
+            .setNeutralButton("مسح السجل") { _, _ -> SecureStorage.remove(this, HISTORY); toast("تم مسح السجل") }
             .setNegativeButton("إغلاق", null).show()
     }
 
+    private fun showDownloadsInfo() {
+        AlertDialog.Builder(this).setTitle("التنزيلات")
+            .setMessage("يحفظ Android الملفات التي تنزّلها في مجلد Downloads. يمكنك فتحها من تطبيق الملفات في جهازك.")
+            .setPositiveButton("حسناً", null).show()
+    }
+
+    private fun showProtection() {
+        val safe = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+        val message = """
+            حالة الحماية في Ghader Browser
+
+            ✓ فرض HTTPS على التنقل الرئيسي
+            ✓ منع Mixed Content
+            ✓ تعطيل الوصول إلى ملفات الجهاز من صفحات الويب
+            ✓ حظر ملفات تعريف الارتباط الخارجية
+            ${if (safe) "✓ Safe Browsing مدعوم ومفعّل بطلب WebView" else "غير مدعوم: Safe Browsing على هذا الإصدار"}
+            ✓ تشفير السجل والمفضلة محلياً عبر Android Keystore
+            ✓ تعطيل نسخ بيانات التطبيق الاحتياطي
+
+            غير متوفر حالياً:
+            • VPN أو Proxy مدمج وKill Switch
+            • حماية DNS وWebRTC من التسرب
+            • مانع إعلانات وتتبع شامل
+            • بصمة جهاز عشوائية أو مقاومة Fingerprinting
+            • ملفات تعريف شخصية معزولة بين التبويبات
+
+            ملاحظة: محرك الصفحات هو Android System WebView، وليس نسخة مستقلة من Chrome.
+        """.trimIndent()
+        AlertDialog.Builder(this).setTitle("🛡 الحماية والخصوصية").setMessage(message)
+            .setPositiveButton("حسناً", null).show()
+    }
+
+    private fun showSettings() {
+        val options = arrayOf(
+            "محرك البحث",
+            "هوية الجهاز (User-Agent)",
+            "حجم النص داخل المواقع",
+            "لغة الواجهة",
+            "حذف بيانات التصفح",
+            "الحماية والخصوصية"
+        )
+        AlertDialog.Builder(this).setTitle("إعدادات Ghader Browser").setItems(options) { _, index ->
+            when (index) {
+                0 -> chooseSearchProvider()
+                1 -> chooseUserAgent()
+                2 -> chooseTextZoom()
+                3 -> chooseLanguage()
+                4 -> showClearDataDialog()
+                5 -> showProtection()
+            }
+        }.setNegativeButton("إغلاق", null).show()
+    }
+
+    private fun chooseSearchProvider() {
+        val choices = arrayOf("Ghader Search (DuckDuckGo)", "Bing", "Google")
+        val current = getSharedPreferences(PREFS, MODE_PRIVATE).getString("search_provider", "DuckDuckGo")
+        val selected = when (current) { "Bing" -> 1; "Google" -> 2; else -> 0 }
+        AlertDialog.Builder(this).setTitle("محرك البحث").setSingleChoiceItems(choices, selected) { dialog, which ->
+            val provider = when (which) { 1 -> "Bing"; 2 -> "Google"; else -> "DuckDuckGo" }
+            getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString("search_provider", provider).apply()
+            dialog.dismiss()
+            toast("تم تحديث محرك البحث")
+        }.setNegativeButton("إلغاء", null).show()
+    }
+
+    private fun chooseUserAgent() {
+        val choices = arrayOf("Android Phone — افتراضي", "Android Tablet", "Desktop — سطح مكتب")
+        val current = getSharedPreferences(PREFS, MODE_PRIVATE).getString("user_agent_mode", "mobile")
+        val selected = when (current) { "tablet" -> 1; "desktop" -> 2; else -> 0 }
+        AlertDialog.Builder(this).setTitle("هوية الجهاز").setMessage("تغيير User-Agent لا يغيّر بصمة الجهاز أو دقة الشاشة الحقيقية، وقد لا تتوافق بعض المواقع مع المحاكاة.")
+            .setSingleChoiceItems(choices, selected) { dialog, which ->
+                val mode = when (which) { 1 -> "tablet"; 2 -> "desktop"; else -> "mobile" }
+                getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString("user_agent_mode", mode).apply()
+                dialog.dismiss()
+                toast("سيُطبّق الإعداد على التبويبات الجديدة")
+            }.setNegativeButton("إلغاء", null).show()
+    }
+
+    private fun selectedUserAgent(web: WebView, defaultAgent: String): String {
+        return when (getSharedPreferences(PREFS, MODE_PRIVATE).getString("user_agent_mode", "mobile")) {
+            "desktop" -> defaultAgent.replace(Regex("Android[^;)]*;?\\s*"), "").replace("Mobile ", "")
+            "tablet" -> defaultAgent.replace(" Mobile", "")
+            else -> defaultAgent
+        }
+    }
+
+    private fun chooseTextZoom() {
+        val values = arrayOf("صغير جداً — 80%", "صغير — 90%", "عادي — 100%", "كبير — 115%", "كبير جداً — 130%", "ضخم — 150%")
+        val zooms = intArrayOf(80, 90, 100, 115, 130, 150)
+        val saved = getSharedPreferences(PREFS, MODE_PRIVATE).getInt("text_zoom", 100)
+        val selected = zooms.indexOf(saved).coerceAtLeast(2)
+        AlertDialog.Builder(this).setTitle("حجم النص").setSingleChoiceItems(values, selected) { dialog, which ->
+            getSharedPreferences(PREFS, MODE_PRIVATE).edit().putInt("text_zoom", zooms[which]).apply()
+            tabs.forEach { it.web.settings.textZoom = zooms[which] }
+            dialog.dismiss()
+        }.setNegativeButton("إلغاء", null).show()
+    }
+
+    private fun chooseLanguage() {
+        AlertDialog.Builder(this).setTitle("لغة الواجهة")
+            .setMessage("الواجهة الحالية عربية. تم تجهيز اسم التطبيق ليبقى Ghader Browser بالإنكليزية. ستتم إضافة ملفات ترجمة مستقلة للغات الأخرى في مرحلة التوطين التالية.")
+            .setPositiveButton("حسناً", null).show()
+    }
+
     private fun showClearDataDialog() {
-        AlertDialog.Builder(this)
-            .setTitle("مسح بيانات التصفح")
-            .setMessage("سيتم حذف سجل التصفح والمفضلة وملفات تعريف الارتباط وذاكرة المواقع وذاكرة الصفحات المؤقتة من هذا التطبيق. قد يؤدي ذلك إلى تسجيل خروجك من المواقع. لا يمكن التراجع عن العملية.")
+        AlertDialog.Builder(this).setTitle("حذف بيانات التصفح")
+            .setMessage("سيتم حذف السجل والمفضلة وملفات تعريف الارتباط وبيانات المواقع والذاكرة المؤقتة. قد يتم تسجيل خروجك من المواقع.")
             .setNegativeButton("إلغاء", null)
-            .setPositiveButton("مسح البيانات") { _, _ -> clearBrowsingData() }
-            .show()
+            .setPositiveButton("حذف الآن") { _, _ -> clearBrowsingData() }.show()
     }
 
     private fun clearBrowsingData() {
-        tabs.forEach { tab ->
-            tab.web.stopLoading()
-            tab.web.clearHistory()
-            tab.web.clearCache(true)
-            tab.web.clearFormData()
-        }
+        tabs.forEach { it.web.stopLoading(); it.web.clearHistory(); it.web.clearCache(true); it.web.clearFormData() }
         android.webkit.WebStorage.getInstance().deleteAllData()
         SecureStorage.remove(this, HISTORY)
         SecureStorage.remove(this, BOOKMARKS)
-        getSharedPreferences("ghader_browser", MODE_PRIVATE).edit()
-            .remove(HISTORY)
-            .remove(BOOKMARKS)
-            .apply()
-
-        // Wait for cookie removal before navigating, so the home request cannot reuse old cookies.
         CookieManager.getInstance().removeAllCookies {
             CookieManager.getInstance().flush()
-            current()?.let {
-                it.url = HOME
-                it.title = "الصفحة الرئيسية"
-                it.web.loadUrl(HOME)
+            runOnUiThread {
+                current()?.let { it.url = HOME; it.title = "الصفحة الرئيسية"; it.web.loadUrl(HOME) }
+                toast("اكتمل حذف بيانات التصفح")
             }
-            Toast.makeText(this, "اكتمل طلب مسح بيانات التصفح", Toast.LENGTH_LONG).show()
         }
     }
 
     private fun saveHistory(url: String, title: String) {
         if (url.isBlank() || url == "about:blank") return
-        saveUnique(HISTORY, "$url|$title", limit = 100)
+        saveUnique(HISTORY, "$url|$title", 100)
     }
 
     private fun saveUnique(key: String, value: String, limit: Int = 100) {
@@ -358,6 +504,8 @@ class MainActivity : Activity() {
         val array = JSONArray(SecureStorage.getString(this, key, "[]"))
         List(array.length()) { array.getString(it) }
     } catch (_: Exception) { emptyList() }
+
+    private fun toast(message: String) = Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
 
     @Deprecated("Deprecated in Android")
     override fun onBackPressed() {
