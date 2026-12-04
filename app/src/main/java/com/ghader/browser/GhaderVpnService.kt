@@ -133,9 +133,6 @@ class GhaderVpnService : VpnService() {
             val started = TProxyService.TProxyStartService(config.absolutePath, tunInterface!!.fd)
             if (!started) throw IllegalStateException("محرك Hev لم يبدأ نفق SOCKS5")
             nativeStarted = true
-            if (!TProxyService.TProxyIsRunning()) {
-                throw IllegalStateException("محرك SOCKS5 لم يؤكد حالة التشغيل")
-            }
 
             isActive = true
             getSharedPreferences("ghader_browser_settings", MODE_PRIVATE).edit()
