@@ -41,6 +41,7 @@ class MainActivity : Activity() {
     private data class BrowserTab(val web: WebView, var title: String = "تبويب جديد", var url: String = HOME)
     private val tabs = mutableListOf<BrowserTab>()
     private var active = 0
+    private var proxyRequiredButUnavailable = false
     private lateinit var pageHost: FrameLayout
     private lateinit var address: EditText
     private lateinit var progress: ProgressBar
@@ -66,7 +67,20 @@ class MainActivity : Activity() {
         CookieManager.getInstance().setAcceptCookie(true)
         getSharedPreferences("ghader_browser", MODE_PRIVATE).edit().remove(HISTORY).remove(BOOKMARKS).apply()
         buildInterface()
-        addTab(HOME)
+        val savedProxy = ProxyProfiles.active(this)
+        if (savedProxy != null) {
+            proxyRequiredButUnavailable = true
+            ProxyProfiles.activate(this, savedProxy) { error ->
+                if (error == null) {
+                    proxyRequiredButUnavailable = false
+                    addTab(HOME)
+                } else {
+                    toast("تعذّر تشغيل البروكسي المحفوظ؛ تم منع فتح المواقع باتصال مباشر")
+                }
+            }
+        } else {
+            addTab(HOME)
+        }
     }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
@@ -186,6 +200,10 @@ class MainActivity : Activity() {
     private fun current(): BrowserTab? = tabs.getOrNull(active)
 
     private fun addTab(url: String) {
+        if (proxyRequiredButUnavailable) {
+            toast("التصفح متوقف لأن البروكسي المحفوظ غير متاح. أصلح البروكسي أو افصله يدوياً.")
+            return
+        }
         val web = WebView(this)
         web.settings.apply {
             javaScriptEnabled = true
@@ -275,6 +293,10 @@ class MainActivity : Activity() {
     }
 
     private fun navigate(input: String) {
+        if (proxyRequiredButUnavailable) {
+            toast("تم منع الاتصال المباشر: البروكسي المحفوظ غير متاح")
+            return
+        }
         val value = input.trim()
         if (value.isEmpty()) return
         val target = when {
@@ -373,7 +395,7 @@ class MainActivity : Activity() {
             }
             .setPositiveButton("فصل البروكسي") { _, _ ->
                 ProxyProfiles.disconnect(this) { error ->
-                    if (error == null) toast("تم فصل البروكسي") else toast(error)
+                    if (error == null) { proxyRequiredButUnavailable = false; toast("تم فصل البروكسي") } else toast(error)
                 }
             }
             .setNegativeButton("إغلاق", null).show()
