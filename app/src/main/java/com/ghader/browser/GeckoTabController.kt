@@ -30,6 +30,7 @@ internal class GeckoTabController(
     var onActiveTabChanged: ((Tab?) -> Unit)? = null
     var onTabLoadProgress: ((Tab, Int) -> Unit)? = null
     var onTabLoadFinished: ((Tab, Boolean) -> Unit)? = null
+    var onDownloadBlocked: (() -> Unit)? = null
 
     private val tabs = linkedMapOf<Long, Tab>()
     private var nextId = 1L
@@ -59,6 +60,17 @@ internal class GeckoTabController(
                 val owner = tabs.values.firstOrNull { it.session === session } ?: return
                 owner.title = title?.takeIf { it.isNotBlank() } ?: "صفحة بدون عنوان"
                 onTabMetadataChanged?.invoke(owner)
+            }
+
+            override fun onExternalResponse(
+                session: GeckoSession,
+                response: org.mozilla.geckoview.WebResponse
+            ) {
+                // Fail closed until a managed download writer is implemented.
+                // Never hand this response to Android DownloadManager: that
+                // would move the transfer outside Ghader's per-app VPN boundary.
+                runCatching { response.body?.close() }
+                onDownloadBlocked?.invoke()
             }
         }
         // Expose page-load state without leaking GeckoSession ownership to the UI.
@@ -216,6 +228,7 @@ internal class GeckoTabController(
         onActiveTabChanged = null
         onTabLoadProgress = null
         onTabLoadFinished = null
+        onDownloadBlocked = null
     }
 
     private fun attach(tab: Tab) {
