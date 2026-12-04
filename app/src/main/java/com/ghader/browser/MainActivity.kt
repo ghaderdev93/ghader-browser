@@ -855,17 +855,46 @@ class MainActivity : Activity() {
 
     private fun showClearDataDialog() {
         AlertDialog.Builder(this).setTitle("حذف بيانات التصفح")
-            .setMessage("سيتم حذف سجل التصفح والمفضلة فقط. محو ملفات تعريف الارتباط وتخزين المواقع قيد الاستكمال.")
+            .setMessage("سيتم إغلاق جميع التبويبات ثم حذف سجل التصفح والمفضلة وملفات تعريف الارتباط وتخزين المواقع وبيانات المواقع المؤقتة والصلاحيات من GeckoView.")
             .setNegativeButton("إلغاء", null)
             .setPositiveButton("حذف الآن") { _, _ -> clearBrowsingData() }.show()
     }
 
     private fun clearBrowsingData() {
-        geckoController?.stop()
-        SecureStorage.remove(this, HISTORY)
-        SecureStorage.remove(this, BOOKMARKS)
-        withAvailableProxy { current()?.let { geckoController?.navigate(HOME, it.id) } }
-        toast("تم حذف السجل والمفضلة؛ تخزين المواقع لم يُمسح")
+        // GeckoView warns that open sessions can recreate site data after a clear.
+        // Close every session before clearing the runtime-wide storage.
+        geckoController?.destroy()
+        geckoController = null
+
+        val runtime = GhaderGeckoRuntime.get(this)
+        runCatching {
+            runtime.storageController.clearData(
+                org.mozilla.geckoview.StorageController.ClearFlags.ALL
+            ).accept(
+                {
+                    SecureStorage.remove(this, HISTORY)
+                    SecureStorage.remove(this, BOOKMARKS)
+                    if (!isFinishing && !isDestroyed) {
+                        if (proxyTrafficBlocked()) {
+                            toast("حُذفت بيانات المواقع والسجل والمفضلة. التصفح متوقف حتى عودة البروكسي.")
+                        } else {
+                            initializeGeckoController()
+                            addTab(HOME)
+                            toast("اكتمل حذف بيانات التصفح وملفات المواقع")
+                        }
+                    }
+                },
+                { error ->
+                    if (!isFinishing && !isDestroyed) {
+                        toast("تعذّر تأكيد حذف بيانات GeckoView: ${error.message ?: "خطأ غير معروف"}")
+                    }
+                }
+            )
+        }.onFailure { error ->
+            if (!isFinishing && !isDestroyed) {
+                toast("تعذّر بدء حذف بيانات GeckoView: ${error.message ?: "خطأ غير معروف"}")
+            }
+        }
     }
 
     private fun saveHistory(url: String, title: String) {
