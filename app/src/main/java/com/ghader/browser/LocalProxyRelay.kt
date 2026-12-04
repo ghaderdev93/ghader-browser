@@ -153,9 +153,9 @@ internal class LocalProxyRelay(private val profile: ProxyProfile) : Closeable {
         input.readUnsignedByte()
         val addressType = input.readUnsignedByte()
         when (addressType) {
-            1 -> input.skipBytes(4)
-            3 -> input.skipBytes(input.readUnsignedByte())
-            4 -> input.skipBytes(16)
+            1 -> skipFully(input, 4)
+            3 -> skipFully(input, input.readUnsignedByte())
+            4 -> skipFully(input, 16)
             else -> throw IllegalStateException("Invalid SOCKS5 address response")
         }
         input.readUnsignedShort()
@@ -185,6 +185,12 @@ internal class LocalProxyRelay(private val profile: ProxyProfile) : Closeable {
         workers.execute { pump(client, upstream) }
         workers.execute { pump(upstream, client) }
         done.await()
+    }
+
+    private fun skipFully(input: DataInputStream, count: Int) {
+        repeat(count) {
+            if (input.read() < 0) throw IllegalStateException("Truncated SOCKS5 response")
+        }
     }
 
     private fun parseAuthority(value: String): Pair<String, Int> {
