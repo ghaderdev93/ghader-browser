@@ -181,12 +181,37 @@ class GhaderVpnService : VpnService() {
             healthHandler.postDelayed(healthCheck, 5_000)
         } catch (error: Throwable) {
             val message = error.message ?: error.javaClass.simpleName
-            getSharedPreferences("ghader_browser_settings", MODE_PRIVATE).edit()
-                .putBoolean("vpn_tunnel_active", false)
-                .putString("vpn_tunnel_error", message)
-                .apply()
-            stopTunnel()
-            stopSelf()
+            val preferences = getSharedPreferences("ghader_browser_settings", MODE_PRIVATE)
+            if (stopRequested) {
+                preferences.edit()
+                    .putBoolean("vpn_tunnel_active", false)
+                    .putString("vpn_tunnel_error", message)
+                    .apply()
+                stopTunnel()
+                stopSelf()
+            } else if (tunInterface != null) {
+                // Once Android has installed the TUN routes, never close the
+                // interface just because the native engine failed to start.
+                // Keeping the interface alive drops routed packets instead of
+                // silently returning device traffic to the underlying network.
+                isActive = false
+                preferences.edit()
+                    .putBoolean("vpn_tunnel_present", true)
+                    .putBoolean("vpn_tunnel_active", false)
+                    .putString("vpn_tunnel_error", message)
+                    .apply()
+                updateNotification("تعذّر تشغيل محرك SOCKS5 — المرور محجوب داخل النفق")
+                healthHandler.removeCallbacks(healthCheck)
+                healthHandler.postDelayed(healthCheck, 5_000)
+            } else {
+                preferences.edit()
+                    .putBoolean("vpn_tunnel_active", false)
+                    .putBoolean("vpn_tunnel_present", false)
+                    .putString("vpn_tunnel_error", message)
+                    .apply()
+                stopTunnel()
+                stopSelf()
+            }
         }
     }
 
