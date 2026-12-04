@@ -46,7 +46,7 @@ class GeckoViewEngineProbeActivity : Activity() {
         }
         address = EditText(this).apply {
             hint = "Enter website address"
-            singleLine = true
+            setSingleLine(true)
             imeOptions = EditorInfo.IME_ACTION_GO
             setText("https://www.google.com")
             setOnEditorActionListener { _, actionId, _ ->
