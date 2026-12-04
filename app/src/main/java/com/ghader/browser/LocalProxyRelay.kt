@@ -90,7 +90,7 @@ internal class LocalProxyRelay(private val profile: ProxyProfile) : Closeable {
             // Layer TLS over an already-connected socket while explicitly setting
             // the proxy hostname as peerHost. This makes HTTPS endpoint identity
             // verification reliable instead of relying on a host-less SSLSocket.
-            val tlsSocket = SSLSocketFactory.getDefault().createSocket(
+            val tlsSocket = (SSLSocketFactory.getDefault() as SSLSocketFactory).createSocket(
                 rawSocket, profile.host, profile.port, true
             ) as javax.net.ssl.SSLSocket
             tlsSocket.soTimeout = 12_000
