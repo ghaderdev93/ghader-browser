@@ -5,7 +5,7 @@
 Evaluate Mozilla GeckoView as the embedded Android browser engine for Ghader Browser. GeckoView is distributed as a prebuilt Android library through Mozilla Maven, avoiding a local full Firefox/Chromium source build for this integration path.
 
 Pinned dependency:
-- Artifact: `org.mozilla.geckoview:geckoview-stable`
+- Artifact: `org.mozilla.geckoview:geckoview`
 - Version: `161.0.20261130185826`
 - Channel: Stable
 - Repository: `https://maven.mozilla.org/maven2/`
