@@ -10,7 +10,7 @@ import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
 import java.nio.charset.StandardCharsets
-import java.util.Base64
+import android.util.Base64
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import javax.net.ssl.SSLSocketFactory
@@ -49,7 +49,7 @@ internal class LocalProxyRelay(private val profile: ProxyProfile) : Closeable {
             val requestLine = header.toString(StandardCharsets.ISO_8859_1).lineSequence().firstOrNull().orEmpty()
             val parts = requestLine.trim().split(Regex("\\s+"))
             if (parts.size < 3 || !parts[0].equals("CONNECT", true)) {
-                output.write("HTTP/1.1 501 Not Implemented\\r\\nConnection: close\\r\\n\\r\\n".toByteArray(StandardCharsets.ISO_8859_1))
+                output.write("HTTP/1.1 501 Not Implemented\r\nConnection: close\r\n\r\n".toByteArray(StandardCharsets.ISO_8859_1))
                 output.flush()
                 return
             }
@@ -61,14 +61,16 @@ internal class LocalProxyRelay(private val profile: ProxyProfile) : Closeable {
                 "SOCKS5" -> socksConnect(upstream, target.first, target.second)
                 else -> httpConnect(upstream, target.first, target.second)
             }
-            output.write("HTTP/1.1 200 Connection Established\\r\\nProxy-Agent: GhaderBrowser\\r\\n\\r\\n".toByteArray(StandardCharsets.ISO_8859_1))
+            output.write("HTTP/1.1 200 Connection Established\r\nProxy-Agent: GhaderBrowser\r\n\r\n".toByteArray(StandardCharsets.ISO_8859_1))
             output.flush()
+            client.soTimeout = 0
+            upstream.soTimeout = 0
             tunnel(client, upstream)
             upstream = null
         } catch (_: Exception) {
             runCatching {
                 val out = BufferedOutputStream(client.getOutputStream())
-                out.write("HTTP/1.1 502 Bad Gateway\\r\\nConnection: close\\r\\n\\r\\n".toByteArray(StandardCharsets.ISO_8859_1))
+                out.write("HTTP/1.1 502 Bad Gateway\r\nConnection: close\r\n\r\n".toByteArray(StandardCharsets.ISO_8859_1))
                 out.flush()
             }
         } finally {
@@ -91,15 +93,15 @@ internal class LocalProxyRelay(private val profile: ProxyProfile) : Closeable {
     private fun httpConnect(socket: Socket, host: String, port: Int) {
         val out = BufferedOutputStream(socket.getOutputStream())
         val auth = if (profile.username.isNotEmpty()) {
-            val token = Base64.getEncoder().encodeToString(
-                (profile.username + ":" + profile.password).toByteArray(StandardCharsets.UTF_8)
+            val token = Base64.encodeToString(
+                (profile.username + ":" + profile.password).toByteArray(StandardCharsets.UTF_8), Base64.NO_WRAP
             )
-            "Proxy-Authorization: Basic $token\\r\\n"
+            "Proxy-Authorization: Basic $token\r\n"
         } else ""
-        val request = "CONNECT $host:$port HTTP/1.1\\r\\nHost: $host:$port\\r\\n$authProxy-Connection: Keep-Alive\\r\\n\\r\\n"
+        val request = "CONNECT $host:$port HTTP/1.1\r\nHost: $host:$port\r\n${auth}Proxy-Connection: Keep-Alive\r\n\r\n"
         out.write(request.toByteArray(StandardCharsets.ISO_8859_1))
         out.flush()
-        val response = readHeader(BufferedInputStream(socket.getInputStream()))
+        val response = readHeader(socket.getInputStream())
             ?: throw IllegalStateException("Empty upstream proxy response")
         val status = response.toString(StandardCharsets.ISO_8859_1).lineSequence().firstOrNull().orEmpty()
         if (!Regex("^HTTP/1\\.[01] 200(?:\\s|$)").containsMatchIn(status)) {
@@ -183,7 +185,7 @@ internal class LocalProxyRelay(private val profile: ProxyProfile) : Closeable {
         return value.substring(0, colon) to (value.substring(colon + 1).toIntOrNull() ?: 443)
     }
 
-    private fun readHeader(input: BufferedInputStream): ByteArray? {
+    private fun readHeader(input: java.io.InputStream): ByteArray? {
         val out = ByteArrayOutputStream()
         var matched = 0
         while (out.size() < 65_536) {
