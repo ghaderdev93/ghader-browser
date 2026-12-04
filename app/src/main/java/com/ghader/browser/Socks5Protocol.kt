@@ -21,7 +21,7 @@ internal object Socks5Protocol {
         val literalAddress = when {
             host.contains(':') -> java.net.InetAddress.getByName(host).address
                 .also { require(it.size == 16) { "Invalid IPv6 destination" } }
-            host.matches(Regex("[0-9]{1,3}(\\\\.[0-9]{1,3}){3}")) ->
+            host.matches(Regex("""[0-9]{1,3}(\.[0-9]{1,3}){3}""")) ->
                 host.split('.').map { part ->
                     part.toInt().also { require(it in 0..255) { "Invalid IPv4 destination" } }.toByte()
                 }.toByteArray()
