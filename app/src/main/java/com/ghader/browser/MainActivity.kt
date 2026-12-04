@@ -574,6 +574,12 @@ class MainActivity : Activity() {
 
     private fun showProtection() {
         val safe = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+        val proxy = ProxyProfiles.active(this)
+        val proxyStatus = when {
+            proxy == null -> "لا يوجد بروكسي مفعّل"
+            !WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE) -> "بروكسي محفوظ لكن ميزة WebView غير مدعومة"
+            else -> "بروكسي محفوظ ومحدد: ${proxy.name} (${proxy.type})"
+        }
         val message = """
             حالة الحماية في Ghader Browser
 
@@ -582,14 +588,20 @@ class MainActivity : Activity() {
             ✓ تعطيل الوصول إلى ملفات الجهاز من صفحات الويب
             ✓ حظر ملفات تعريف الارتباط الخارجية
             ${if (safe) "✓ Safe Browsing مدعوم ومفعّل بطلب WebView" else "غير مدعوم: Safe Browsing على هذا الإصدار"}
-            ✓ تشفير السجل والمفضلة محلياً عبر Android Keystore
+            ✓ تشفير السجل والمفضلة وملفات البروكسي محلياً عبر Android Keystore
             ✓ تعطيل نسخ بيانات التطبيق الاحتياطي
 
-            غير متوفر حالياً:
-            • VPN أو Proxy مدمج وKill Switch
-            • حماية DNS وWebRTC من التسرب
+            حالة البروكسي:
+            $proxyStatus
+            • إعداد البروكسي يخص طلبات WebView فقط، وليس كل حركة الجهاز.
+            • عند استعادة بروكسي محفوظ وفشل تفعيله، يمنع المتصفح فتح المواقع مباشرة.
+            • لا يوجد حتى الآن دعم مصادقة Proxy username/password.
+
+            غير متوفر أو غير مختبر بعد:
+            • Kill Switch على مستوى كل حركة الشبكة
+            • فحص مستقل لتسرب DNS وWebRTC
+            • تقييم سمعة IP عبر مصادر متعددة
             • مانع إعلانات وتتبع شامل
-            • بصمة جهاز عشوائية أو مقاومة Fingerprinting
             • ملفات تعريف شخصية معزولة بين التبويبات
 
             ملاحظة: محرك الصفحات هو Android System WebView، وليس نسخة مستقلة من Chrome.
