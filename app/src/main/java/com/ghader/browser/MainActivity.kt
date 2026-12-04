@@ -117,6 +117,7 @@ class MainActivity : Activity() {
         actions.addView(button("تحديث") { current()?.web?.reload() })
         actions.addView(button("مفضلة") { showBookmarks() })
         actions.addView(button("السجل") { showHistory() })
+        actions.addView(button("مسح") { showClearDataDialog() })
         tabButton = button("تبويبات 1") { showTabs() }
         actions.addView(tabButton)
         actions.addView(button("+") { addTab(HOME) })
@@ -303,6 +304,40 @@ class MainActivity : Activity() {
             navigate(items[which].substringBefore("|"))
         }.setNeutralButton("مسح السجل") { _, _ -> SecureStorage.remove(this, HISTORY) }
             .setNegativeButton("إغلاق", null).show()
+    }
+
+    private fun showClearDataDialog() {
+        AlertDialog.Builder(this)
+            .setTitle("مسح بيانات التصفح")
+            .setMessage("سيتم حذف سجل التصفح والمفضلة وملفات تعريف الارتباط وذاكرة المواقع وذاكرة الصفحات المؤقتة من هذا التطبيق. قد يؤدي ذلك إلى تسجيل خروجك من المواقع. لا يمكن التراجع عن العملية.")
+            .setNegativeButton("إلغاء", null)
+            .setPositiveButton("مسح البيانات") { _, _ -> clearBrowsingData() }
+            .show()
+    }
+
+    private fun clearBrowsingData() {
+        tabs.forEach { tab ->
+            tab.web.stopLoading()
+            tab.web.clearHistory()
+            tab.web.clearCache(true)
+            tab.web.clearFormData()
+        }
+        CookieManager.getInstance().removeAllCookies {
+            CookieManager.getInstance().flush()
+        }
+        android.webkit.WebStorage.getInstance().deleteAllData()
+        SecureStorage.remove(this, HISTORY)
+        SecureStorage.remove(this, BOOKMARKS)
+        getSharedPreferences("ghader_browser", MODE_PRIVATE).edit()
+            .remove(HISTORY)
+            .remove(BOOKMARKS)
+            .apply()
+        current()?.let {
+            it.url = HOME
+            it.title = "الصفحة الرئيسية"
+            it.web.loadUrl(HOME)
+        }
+        Toast.makeText(this, "تم طلب مسح بيانات التصفح", Toast.LENGTH_LONG).show()
     }
 
     private fun saveHistory(url: String, title: String) {
