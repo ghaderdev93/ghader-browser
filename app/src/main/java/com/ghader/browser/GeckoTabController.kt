@@ -68,7 +68,7 @@ internal class GeckoTabController(
             override fun onSubframeLoadRequest(
                 session: GeckoSession,
                 request: GeckoSession.NavigationDelegate.LoadRequest
-            ): GeckoResult<GeckoSession.NavigationDelegate.AllowOrDeny>? {
+            ): GeckoResult<AllowOrDeny>? {
                 return if (GeckoNavigationPolicy.isAllowed(request.uri)) {
                     null
                 } else {
