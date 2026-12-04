@@ -1,6 +1,7 @@
 package com.ghader.browser
 
 import android.app.Activity
+import android.content.Intent
 import android.app.AlertDialog
 import android.app.DownloadManager
 import android.content.res.ColorStateList
@@ -10,6 +11,7 @@ import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.os.Handler
 import android.os.Looper
 import android.os.Environment
@@ -382,16 +384,20 @@ class MainActivity : Activity() {
             "${p.name}  •  ${p.type}  •  ${p.host}:${p.port}  •  $auth"
         }.toMutableList()
         rows.add("＋ إضافة بروكسي جديد")
+        rows.add("🛡 إعدادات VPN في أندرويد (Always-on / Block)")
         AlertDialog.Builder(this).setTitle("🌐 Ghader Proxy Manager")
             .setItems(rows.toTypedArray()) { _, index ->
-                if (index == profiles.size) showAddProxyDialog()
-                else {
-                    proxyRequiredButUnavailable = true
-                    ProxyProfiles.activate(this, profiles[index]) { error ->
-                        if (error == null) {
-                            proxyRequiredButUnavailable = false
-                            toast("تم تفعيل البروكسي لكل تبويبات المتصفح")
-                        } else toast("تم منع التصفح المباشر حتى إصلاح البروكسي: " + error)
+                when {
+                    index == profiles.size -> showAddProxyDialog()
+                    index == profiles.size + 1 -> showSystemVpnGuidance()
+                    else -> {
+                        proxyRequiredButUnavailable = true
+                        ProxyProfiles.activate(this, profiles[index]) { error ->
+                            if (error == null) {
+                                proxyRequiredButUnavailable = false
+                                toast("تم تفعيل البروكسي لكل تبويبات المتصفح")
+                            } else toast("تم منع التصفح المباشر حتى إصلاح البروكسي: " + error)
+                        }
                     }
                 }
             }
@@ -405,6 +411,30 @@ class MainActivity : Activity() {
                 }
             }
             .setNegativeButton("إغلاق", null).show()
+    }
+
+    private fun showSystemVpnGuidance() {
+        AlertDialog.Builder(this)
+            .setTitle("حماية VPN على مستوى الجهاز")
+            .setMessage(
+                "الخياران Always-on VPN و Block connections without VPN يتحكمان بحركة الجهاز كلها، وليس بتبويبات المتصفح فقط. " +
+                "حالياً Ghader Browser يستخدم SOCKS5/HTTP Proxy داخل WebView ولا يعمل كخدمة VPN في أندرويد؛ لذلك لا يمكن ربط هذين الخيارين ببروكسي المتصفح مباشرةً بعد. " +
+                "إذا فعّلت الحظر مع عدم وجود تطبيق VPN فعّال، قد ينقطع الإنترنت عن الجهاز كله. " +
+                "يمكنك فتح إعدادات VPN لاختيار مزوّد VPN حقيقي، أما دعم هذين الخيارين مع SOCKS5 داخل Ghader فيتطلب تنفيذ VpnService واختبارها بشكل مستقل."
+            )
+            .setNegativeButton("إغلاق", null)
+            .setPositiveButton("فتح إعدادات VPN") { _, _ ->
+                try {
+                    startActivity(Intent(Settings.ACTION_VPN_SETTINGS))
+                } catch (_: Exception) {
+                    try {
+                        startActivity(Intent(Settings.ACTION_WIRELESS_SETTINGS))
+                    } catch (_: Exception) {
+                        toast("تعذّر فتح إعدادات VPN على هذا الجهاز")
+                    }
+                }
+            }
+            .show()
     }
 
     private fun showAddProxyDialog() {
