@@ -118,7 +118,7 @@ class ProxyProtocolTest {
         assertThrows(IllegalStateException::class.java) {
             Socks5Protocol.connect(ByteArrayInputStream(byteArrayOf(5, 0) + socksReply(5)), ByteArrayOutputStream(), "example.com", 443)
         }
-        assertThrows(IllegalStateException::class.java) {
+        assertThrows(java.io.EOFException::class.java) {
             Socks5Protocol.connect(ByteArrayInputStream(byteArrayOf(5, 0, 5, 0)), ByteArrayOutputStream(), "example.com", 443)
         }
     }
