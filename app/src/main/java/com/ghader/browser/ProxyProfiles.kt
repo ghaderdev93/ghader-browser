@@ -57,8 +57,8 @@ internal object ProxyProfiles {
             callback("ميزة Proxy Override غير مدعومة في إصدار WebView المثبت")
             return
         }
-        if (profile.type == "SOCKS5" && profile.username.isNotBlank()) {
-            callback("SOCKS5 مع المصادقة غير مدعوم في طبقة WebView الحالية")
+        if (profile.username.isNotBlank() || profile.password.isNotBlank()) {
+            callback("المصادقة باسم المستخدم وكلمة المرور غير مدعومة بعد في WebView ProxyController")
             return
         }
         val url = when (profile.type) {
@@ -84,7 +84,7 @@ internal object ProxyProfiles {
             return
         }
         try {
-            ProxyController.getInstance().clearProxyOverride(Executor { command -> command.run() }, Runnable {
+            ProxyController.getInstance().clearProxyOverride(proxyMainExecutor, Runnable {
                 context.getSharedPreferences("ghader_browser_settings", Context.MODE_PRIVATE)
                     .edit().remove(ACTIVE_KEY).apply()
                 callback(null)
