@@ -509,6 +509,7 @@ class MainActivity : Activity() {
                             val postal = data.optString("postal", "غير متاح").ifBlank { "غير متاح" }
                             val tz = data.optJSONObject("timezone")?.optString("id", "غير متاح") ?: "غير متاح"
                             val deviceTz = java.util.TimeZone.getDefault().id
+                            val zoneIdMatch = tz.equals(deviceTz, ignoreCase = true)
                             val offsetMatch = runCatching {
                                 java.util.TimeZone.getTimeZone(tz).getOffset(System.currentTimeMillis()) ==
                                     java.util.TimeZone.getDefault().getOffset(System.currentTimeMillis())
@@ -524,7 +525,7 @@ class MainActivity : Activity() {
                             if (security?.optBoolean("tor", false) == true) flags.add("مؤشر Tor")
                             if (security?.optBoolean("hosting", false) == true) flags.add("عنوان استضافة/مركز بيانات")
                             val warning = if (flags.isEmpty()) "لم تُرجع خدمة الفحص مؤشرات Proxy/VPN/Tor/Hosting" else "تحذير: " + flags.joinToString("، ")
-                            val result = "حالة الاتصال: متصل عبر فحص WebView\nIP الظاهر: $ip\nالدولة: $country\nالمدينة: $city\nالرمز البريدي: $postal\nمزود الشبكة: $isp\nالجهة: $organization\nASN: $asn\n\nتوقيت البروكسي: $tz\nتوقيت الجهاز: $deviceTz\nتطابق فرق التوقيت الحالي: " + (if (offsetMatch) "نعم" else "لا") + "\n\nمؤشرات نوع الشبكة:\n$warning\n\nDNS: لم يُجرَ اختبار تسرب مستقل.\nWebRTC/UDP: لا يمر عبر وسيط HTTP هذا، ولا نعتبره محمياً.\n\nملاحظة: تحديد الموقع تقريبي، وتصنيف Proxy/VPN/Hosting ليس تقييماً كاملاً لسجل إساءة استخدام IP."
+                            val result = "حالة الاتصال: متصل عبر فحص WebView\nIP الظاهر: $ip\nالدولة: $country\nالمدينة: $city\nالرمز البريدي: $postal\nمزود الشبكة: $isp\nالجهة: $organization\nASN: $asn\n\nتوقيت البروكسي: $tz\nتوقيت الجهاز: $deviceTz\nتطابق المنطقة الزمنية: " + (if (zoneIdMatch) "نعم" else "لا") + "\nتطابق فرق التوقيت الحالي: " + (if (offsetMatch) "نعم" else "لا") + "\n\nمؤشرات نوع الشبكة:\n$warning\n\nDNS: لم يُجرَ اختبار تسرب مستقل.\nWebRTC/UDP: لا يمر عبر وسيط HTTP هذا، ولا نعتبره محمياً.\n\nملاحظة: تحديد الموقع تقريبي، وتصنيف Proxy/VPN/Hosting ليس تقييماً كاملاً لسجل إساءة استخدام IP."
                             finishTest(result)
                         } catch (_: Exception) {
                             finishTest("وصلت استجابة غير مفهومة من خدمة الفحص. لم يتم تأكيد نجاح البروكسي.")
