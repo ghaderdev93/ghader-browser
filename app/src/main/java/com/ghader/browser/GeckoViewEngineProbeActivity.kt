@@ -16,6 +16,8 @@ import android.widget.TextView
 import org.mozilla.geckoview.GeckoRuntime
 import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.GeckoView
+import org.mozilla.geckoview.GeckoResult
+import org.mozilla.geckoview.AllowOrDeny
 
 /**
  * Isolated GeckoView probe using the app-scoped Android VPN as its only
@@ -94,6 +96,26 @@ class GeckoViewEngineProbeActivity : Activity() {
             val engine = GeckoRuntime.create(this)
             runtime = engine
             val browserSession = GeckoSession()
+            browserSession.navigationDelegate = object : GeckoSession.NavigationDelegate {
+                override fun onLoadRequest(
+                    session: GeckoSession,
+                    request: GeckoSession.NavigationDelegate.LoadRequest
+                ): GeckoResult<AllowOrDeny>? {
+                    return if (GeckoNavigationPolicy.isAllowed(request.uri)) null else GeckoResult.deny()
+                }
+
+                override fun onSubframeLoadRequest(
+                    session: GeckoSession,
+                    request: GeckoSession.NavigationDelegate.LoadRequest
+                ): GeckoResult<AllowOrDeny>? {
+                    return if (GeckoNavigationPolicy.isAllowed(request.uri)) null else GeckoResult.deny()
+                }
+
+                override fun onNewSession(
+                    session: GeckoSession,
+                    uri: String
+                ): GeckoResult<GeckoSession>? = GeckoResult.fromValue(null)
+            }
             browserSession.open(engine)
             view.setSession(browserSession)
             session = browserSession
@@ -210,9 +232,8 @@ class GeckoViewEngineProbeActivity : Activity() {
                 "https://www.google.com/search?q=" + android.net.Uri.encode(raw)
             else -> "https://$raw"
         }
-        val parsed = runCatching { android.net.Uri.parse(target) }.getOrNull()
-        if (parsed?.scheme != "https" || parsed.host.isNullOrBlank()) {
-            status.text = "عنوان HTTPS غير صالح — لم يتم فتح الموقع"
+        if (!GeckoNavigationPolicy.isAllowed(target)) {
+            status.text = "عنوان غير مسموح أو غير صالح — لم يتم فتح الموقع"
             return
         }
         session?.loadUri(target)
