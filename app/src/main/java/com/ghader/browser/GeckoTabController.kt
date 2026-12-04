@@ -2,6 +2,7 @@ package com.ghader.browser
 
 import org.mozilla.geckoview.GeckoRuntime
 import org.mozilla.geckoview.GeckoSession
+import org.mozilla.geckoview.GeckoResult
 import org.mozilla.geckoview.GeckoView
 
 /**
@@ -47,6 +48,36 @@ internal class GeckoTabController(
                 val owner = tabs.values.firstOrNull { it.session === session } ?: return
                 owner.title = title?.takeIf { it.isNotBlank() } ?: "صفحة بدون عنوان"
                 onTabMetadataChanged?.invoke(owner)
+            }
+        }
+        // Enforce the URL policy before GeckoView commits top-level or
+        // subframe navigations, including redirects and page-initiated links.
+        session.navigationDelegate = object : GeckoSession.NavigationDelegate {
+            override fun onLoadRequest(
+                session: GeckoSession,
+                request: GeckoSession.NavigationDelegate.LoadRequest
+            ): GeckoResult<GeckoSession.NavigationDelegate.AllowOrDeny>? {
+                return if (GeckoNavigationPolicy.isAllowed(request.uri)) {
+                    null
+                } else {
+                    GeckoResult.deny()
+                }
+            }
+
+            override fun onSubframeLoadRequest(
+                session: GeckoSession,
+                request: GeckoSession.NavigationDelegate.LoadRequest
+            ): GeckoResult<GeckoSession.NavigationDelegate.AllowOrDeny>? {
+                return if (GeckoNavigationPolicy.isAllowed(request.uri)) {
+                    null
+                } else {
+                    GeckoResult.deny()
+                }
+            }
+
+            override fun onNewSession(session: GeckoSession, uri: String): GeckoResult<GeckoSession>? {
+                // Pop-ups must not create unmanaged sessions outside the tab controller.
+                return GeckoResult.fromValue(null)
             }
         }
         session.open(runtime)
