@@ -99,4 +99,50 @@ class LocalProxyRelayTest {
             upstreamThread.join(5_000)
         }
     }
+    @Test fun httpConnectRelaySendsBasicCredentialsOnlyToUpstreamProxy() {
+        val upstreamServer = ServerSocket(0)
+        val capturedRequest = AtomicReference<String?>(null)
+        val upstreamThread = Thread {
+            upstreamServer.accept().use { upstream ->
+                capturedRequest.set(
+                    ProxyProtocol.readHeader(upstream.getInputStream())!!
+                        .toString(StandardCharsets.ISO_8859_1)
+                )
+                upstream.getOutputStream().write(
+                    "HTTP/1.1 200 Connection Established\\r\\n\\r\\n"
+                        .toByteArray(StandardCharsets.ISO_8859_1)
+                )
+                upstream.getOutputStream().flush()
+                // Keep the tunnel open until the client closes it.
+                runCatching { upstream.getInputStream().read() }
+            }
+        }
+        upstreamThread.start()
+
+        val relay = LocalProxyRelay(
+            ProxyProfile("auth-test", "127.0.0.1", upstreamServer.localPort, "HTTP", "alice", "secret")
+        )
+        relay.start()
+        try {
+            Socket("127.0.0.1", relay.port).use { client ->
+                client.soTimeout = 5_000
+                client.getOutputStream().write(
+                    "CONNECT example.com:443 HTTP/1.1\\r\\nHost: example.com:443\\r\\n\\r\\n"
+                        .toByteArray(StandardCharsets.ISO_8859_1)
+                )
+                client.getOutputStream().flush()
+                val response = ProxyProtocol.readHeader(client.getInputStream())!!
+                    .toString(StandardCharsets.ISO_8859_1)
+                assertTrue(response.startsWith("HTTP/1.1 200 Connection Established"))
+            }
+        } finally {
+            relay.close()
+            upstreamServer.close()
+            upstreamThread.join(5_000)
+        }
+
+        val expected = java.util.Base64.getEncoder().encodeToString("alice:secret".toByteArray(StandardCharsets.UTF_8))
+        assertTrue(capturedRequest.get().orEmpty().contains("Proxy-Authorization: Basic $expected"))
+    }
+
 }
