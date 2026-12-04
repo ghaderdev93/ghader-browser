@@ -1,10 +1,11 @@
 package com.ghader.browser
 
 /**
- * Pure fail-closed decision for browser navigation.
+ * Fail-closed decision for the GeckoView browser network.
  *
- * SOCKS5 is supported through the per-app VPN only. A leftover WebView relay
- * must not be treated as proof that the SOCKS5 tunnel is healthy.
+ * GeckoView traffic is protected only by the per-app SOCKS5 VPN. The legacy
+ * WebView proxy relay does not configure GeckoView and must never be accepted
+ * as evidence that browser traffic is proxied.
  */
 internal object ProxyTrafficPolicy {
     fun isBlocked(
@@ -17,11 +18,8 @@ internal object ProxyTrafficPolicy {
         if (unavailable) return true
         if (!proxyRequired) return false
 
-        return when (profileType) {
-            "SOCKS5" -> !vpnReady
-            "HTTP", "HTTPS" -> !relayReady && !vpnReady
-            // A required proxy with a missing or unknown profile is never trusted.
-            else -> true
-        }
+        // GeckoView currently supports proxy routing only through the SOCKS5 VPN.
+        // Keep relayReady in the signature for compatibility, but never trust it.
+        return profileType != "SOCKS5" || !vpnReady
     }
 }
