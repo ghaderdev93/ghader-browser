@@ -8,11 +8,8 @@ class ProxyTrafficPolicyTest {
     @Test fun socks5RequiresLiveVpnEvenIfLegacyRelayLooksReady() {
         assertTrue(
             ProxyTrafficPolicy.isBlocked(
-                proxyRequired = true,
-                profileType = "SOCKS5",
-                relayReady = true,
-                vpnReady = false,
-                unavailable = false
+                proxyRequired = true, profileType = "SOCKS5",
+                relayReady = true, vpnReady = false, unavailable = false
             )
         )
     }
@@ -20,35 +17,35 @@ class ProxyTrafficPolicyTest {
     @Test fun socks5AllowsTrafficOnlyWhenVpnIsLive() {
         assertFalse(
             ProxyTrafficPolicy.isBlocked(
-                proxyRequired = true,
-                profileType = "SOCKS5",
-                relayReady = false,
-                vpnReady = true,
-                unavailable = false
+                proxyRequired = true, profileType = "SOCKS5",
+                relayReady = false, vpnReady = true, unavailable = false
             )
         )
     }
 
-    @Test fun legacyProxyCanUseItsRelayWithoutVpn() {
-        assertFalse(
-            ProxyTrafficPolicy.isBlocked(
-                proxyRequired = true,
-                profileType = "HTTP",
-                relayReady = true,
-                vpnReady = false,
-                unavailable = false
-            )
-        )
-    }
-
-    @Test fun missingLegacyRelayAndVpnFailsClosed() {
+    @Test fun httpProxyRelayIsNotAcceptedByGeckoView() {
         assertTrue(
             ProxyTrafficPolicy.isBlocked(
-                proxyRequired = true,
-                profileType = "HTTP",
-                relayReady = false,
-                vpnReady = false,
-                unavailable = false
+                proxyRequired = true, profileType = "HTTP",
+                relayReady = true, vpnReady = false, unavailable = false
+            )
+        )
+    }
+
+    @Test fun httpsProxyRelayIsNotAcceptedByGeckoView() {
+        assertTrue(
+            ProxyTrafficPolicy.isBlocked(
+                proxyRequired = true, profileType = "HTTPS",
+                relayReady = true, vpnReady = false, unavailable = false
+            )
+        )
+    }
+
+    @Test fun legacyProxyIsBlockedEvenIfVpnHappensToBeLive() {
+        assertTrue(
+            ProxyTrafficPolicy.isBlocked(
+                proxyRequired = true, profileType = "HTTP",
+                relayReady = true, vpnReady = true, unavailable = false
             )
         )
     }
@@ -56,11 +53,8 @@ class ProxyTrafficPolicyTest {
     @Test fun missingRequiredProfileFailsClosedEvenIfLegacyRelayLooksReady() {
         assertTrue(
             ProxyTrafficPolicy.isBlocked(
-                proxyRequired = true,
-                profileType = null,
-                relayReady = true,
-                vpnReady = false,
-                unavailable = false
+                proxyRequired = true, profileType = null,
+                relayReady = true, vpnReady = false, unavailable = false
             )
         )
     }
@@ -68,11 +62,8 @@ class ProxyTrafficPolicyTest {
     @Test fun unsupportedRequiredProfileFailsClosed() {
         assertTrue(
             ProxyTrafficPolicy.isBlocked(
-                proxyRequired = true,
-                profileType = "UNKNOWN",
-                relayReady = true,
-                vpnReady = true,
-                unavailable = false
+                proxyRequired = true, profileType = "UNKNOWN",
+                relayReady = true, vpnReady = true, unavailable = false
             )
         )
     }
@@ -80,20 +71,14 @@ class ProxyTrafficPolicyTest {
     @Test fun directModeIsAllowedUnlessExplicitlyUnavailable() {
         assertFalse(
             ProxyTrafficPolicy.isBlocked(
-                proxyRequired = false,
-                profileType = null,
-                relayReady = false,
-                vpnReady = false,
-                unavailable = false
+                proxyRequired = false, profileType = null,
+                relayReady = false, vpnReady = false, unavailable = false
             )
         )
         assertTrue(
             ProxyTrafficPolicy.isBlocked(
-                proxyRequired = false,
-                profileType = null,
-                relayReady = false,
-                vpnReady = false,
-                unavailable = true
+                proxyRequired = false, profileType = null,
+                relayReady = false, vpnReady = false, unavailable = true
             )
         )
     }
