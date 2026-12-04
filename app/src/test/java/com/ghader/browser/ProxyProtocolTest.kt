@@ -147,4 +147,24 @@ class ProxyProtocolTest {
         }
     }
 
+    @Test fun socks5RejectsUnknownBoundAddressType() {
+        val invalidReply = byteArrayOf(5, 0, 0, 9)
+        assertThrows(IllegalStateException::class.java) {
+            Socks5Protocol.connect(
+                ByteArrayInputStream(byteArrayOf(5, 0) + invalidReply),
+                ByteArrayOutputStream(), "example.com", 443
+            )
+        }
+    }
+
+    @Test fun socks5RejectsWrongReplyVersion() {
+        val invalidReply = byteArrayOf(4, 0, 0, 1, 127, 0, 0, 1, 4, 56)
+        assertThrows(IllegalStateException::class.java) {
+            Socks5Protocol.connect(
+                ByteArrayInputStream(byteArrayOf(5, 0) + invalidReply),
+                ByteArrayOutputStream(), "example.com", 443
+            )
+        }
+    }
+
 }
