@@ -787,7 +787,7 @@ class MainActivity : Activity() {
             "لغة الواجهة",
             "حذف بيانات التصفح",
             "الحماية والخصوصية",
-            "اختبار محرك GeckoView (تجريبي)"
+            "حالة Ghader VPN"
         )
         AlertDialog.Builder(this).setTitle("إعدادات Ghader Browser").setItems(options) { _, index ->
             when (index) {
@@ -797,7 +797,7 @@ class MainActivity : Activity() {
                 3 -> chooseLanguage()
                 4 -> showClearDataDialog()
                 5 -> showProtection()
-                6 -> startActivity(Intent(this, GeckoViewEngineProbeActivity::class.java))
+                6 -> showVpnStatus()
             }
         }.setNegativeButton("إغلاق", null).show()
     }
