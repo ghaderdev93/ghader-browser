@@ -12,8 +12,8 @@ Pinned dependency:
 
 Build toolchain:
 - Android Gradle Plugin: 9.1.1
-- Kotlin Gradle Plugin: 2.2.10
-- Gradle: 9.3.1
+- Kotlin Gradle Plugin: 2.4.20
+- Gradle: 9.8.2
 - Compile SDK: Android API 37.0
 - JDK: 17
 
