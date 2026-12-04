@@ -30,5 +30,7 @@ class GeckoNavigationPolicyTest {
         assertFalse(GeckoNavigationPolicy.isAllowed("https://"))
         assertFalse(GeckoNavigationPolicy.isAllowed("not a URL"))
         assertFalse(GeckoNavigationPolicy.isAllowed("https://user:pass@example.com"))
+        assertFalse(GeckoNavigationPolicy.isAllowed("https://example.com:0"))
+        assertFalse(GeckoNavigationPolicy.isAllowed("https://example.com:65536"))
     }
 }
