@@ -47,6 +47,11 @@ internal object ProxyProfiles {
     fun isRequired(context: Context): Boolean = preferences(context).getBoolean("proxy_required", false)
 
     fun save(context: Context, profile: ProxyProfile) {
+        val settings = preferences(context)
+        require(!(settings.getBoolean("vpn_tunnel_present", false) &&
+            settings.getString(ACTIVE_KEY, null) == profile.name)) {
+            "أوقف نفق VPN قبل تعديل ملف البروكسي النشط"
+        }
         val profiles = load(context).filterNot { it.name == profile.name }.toMutableList()
         profiles.add(profile)
         val array = JSONArray()
