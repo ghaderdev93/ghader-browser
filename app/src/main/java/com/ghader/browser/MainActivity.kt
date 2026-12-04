@@ -3,7 +3,6 @@ package com.ghader.browser
 import android.app.Activity
 import android.app.AlertDialog
 import android.app.DownloadManager
-import android.content.Context
 import android.graphics.Color
 import android.net.Uri
 import android.os.Build
@@ -37,7 +36,6 @@ class MainActivity : Activity() {
     private lateinit var address: EditText
     private lateinit var progress: ProgressBar
     private lateinit var tabButton: Button
-    private val prefs by lazy { getSharedPreferences("ghader_browser", Context.MODE_PRIVATE) }
 
     companion object {
         private const val HOME = "https://www.google.com"
@@ -283,7 +281,7 @@ class MainActivity : Activity() {
         val labels = items.map { it.substringAfter("|") + "\n" + it.substringBefore("|") }.toTypedArray()
         AlertDialog.Builder(this).setTitle("سجل التصفح").setItems(labels) { _, which ->
             navigate(items[which].substringBefore("|"))
-        }.setNeutralButton("مسح السجل") { _, _ -> prefs.edit().remove(HISTORY).apply() }
+        }.setNeutralButton("مسح السجل") { _, _ -> SecureStorage.remove(this, HISTORY) }
             .setNegativeButton("إغلاق", null).show()
     }
 
@@ -296,11 +294,11 @@ class MainActivity : Activity() {
         val values = readList(key).filterNot { it.substringBefore("|") == value.substringBefore("|") }.toMutableList()
         values.add(value)
         while (values.size > limit) values.removeAt(0)
-        prefs.edit().putString(key, JSONArray(values).toString()).apply()
+        SecureStorage.putString(this, key, JSONArray(values).toString())
     }
 
     private fun readList(key: String): List<String> = try {
-        val array = JSONArray(prefs.getString(key, "[]") ?: "[]")
+        val array = JSONArray(SecureStorage.getString(this, key, "[]"))
         List(array.length()) { array.getString(it) }
     } catch (_: Exception) { emptyList() }
 
