@@ -27,6 +27,8 @@ import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
+import android.webkit.ServiceWorkerClient
+import android.webkit.ServiceWorkerController
 import java.io.ByteArrayInputStream
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -74,6 +76,20 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         WebView.setWebContentsDebuggingEnabled(false)
         CookieManager.getInstance().setAcceptCookie(true)
+        // Service-worker fetches bypass WebViewClient.shouldInterceptRequest.
+        // Apply the same HTTPS and fail-closed checks to their requests.
+        ServiceWorkerController.getInstance().setServiceWorkerClient(object : ServiceWorkerClient() {
+            override fun shouldInterceptRequest(request: WebResourceRequest): WebResourceResponse? {
+                if (!GeckoNavigationPolicy.isAllowed(request.url.toString())) {
+                    return WebResourceResponse(
+                        "text/plain", "UTF-8", 403, "Blocked by Ghader security policy",
+                        mapOf("Cache-Control" to "no-store"),
+                        ByteArrayInputStream(ByteArray(0))
+                    )
+                }
+                return if (proxyTrafficBlocked()) blockedProxyResponse() else null
+            }
+        })
         buildInterface()
         val savedProxy = ProxyProfiles.active(this)
         if (savedProxy != null) {
