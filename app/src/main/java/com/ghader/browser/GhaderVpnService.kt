@@ -22,12 +22,12 @@ import java.net.InetSocketAddress
 import java.net.Socket
 
 /**
- * Device VPN tunnel backed by the pinned Hev SOCKS5 engine.
+ * Per-app VPN tunnel backed by the pinned Hev SOCKS5 engine.
  *
- * All device application UIDs remain inside the TUN. Only routes to the
- * numeric SOCKS5 server IP are excluded, so other traffic including UDP can be
- * routed through the tunnel while the upstream SOCKS socket avoids recursion.
- * WebView HTTP(S) requests also retain the explicit local proxy relay.
+ * Only this Ghader Browser package is admitted to the TUN. Other installed
+ * applications retain their normal Android network route. The numeric SOCKS5
+ * endpoint is excluded from the TUN to prevent upstream recursion. This is
+ * browser-app isolation, not a device-wide VPN.
  */
 class GhaderVpnService : VpnService() {
     companion object {
@@ -51,12 +51,12 @@ class GhaderVpnService : VpnService() {
             val preferences = getSharedPreferences("ghader_browser_settings", MODE_PRIVATE)
             if (engineAlive) {
                 preferences.edit().putBoolean("vpn_tunnel_active", true).remove("vpn_tunnel_error").apply()
-                updateNotification("نفق SOCKS5 يعمل — IPv4 وIPv6")
+                updateNotification("نفق SOCKS5 للمتصفح فقط — IPv4 وIPv6")
             } else {
                 preferences.edit().putBoolean("vpn_tunnel_active", false)
                     .putString("vpn_tunnel_error", "توقف محرك النفق؛ أبقينا واجهة VPN قائمة لحجب المرور بدلاً من التحويل المباشر")
                     .apply()
-                updateNotification("توقف المحرك — المرور محجوب داخل النفق")
+                updateNotification("توقف المحرك — مرور المتصفح محجوب داخل النفق")
             }
             healthHandler.postDelayed(this, 5_000)
         }
@@ -122,10 +122,14 @@ class GhaderVpnService : VpnService() {
                 .addDnsServer("198.18.0.2")
                 .addAddress("fc00::1", 126)
 
-            // Route all device application UIDs through TUN, excluding only the
-            // numeric SOCKS server IP so Hev and LocalProxyRelay can reach it
-            // without looping. Android 13+ supports a native exclusion prefix;
-            // Android 10-12 use the equivalent disjoint CIDR cover.
+            // Strict per-app scope: only Ghader Browser traffic enters this TUN.
+            // Android routes every other installed app outside this VPN.
+            builder.addAllowedApplication(packageName)
+
+            // Exclude only the numeric SOCKS server IP so the upstream socket can
+            // reach its endpoint without recursively entering this tunnel.
+            // Android 13+ supports a native exclusion prefix; Android 10-12 use
+            // the equivalent disjoint CIDR cover.
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 builder.addRoute("0.0.0.0", 0)
                     .addRoute("::", 0)
@@ -176,7 +180,7 @@ class GhaderVpnService : VpnService() {
                 .putBoolean("vpn_tunnel_active", true)
                 .remove("vpn_tunnel_error")
                 .apply()
-            updateNotification("نفق SOCKS5 يعمل — IPv4 وIPv6")
+            updateNotification("نفق SOCKS5 للمتصفح فقط — IPv4 وIPv6")
             healthHandler.removeCallbacks(healthCheck)
             healthHandler.postDelayed(healthCheck, 5_000)
         } catch (error: Throwable) {
@@ -200,7 +204,7 @@ class GhaderVpnService : VpnService() {
                     .putBoolean("vpn_tunnel_active", false)
                     .putString("vpn_tunnel_error", message)
                     .apply()
-                updateNotification("تعذّر تشغيل محرك SOCKS5 — المرور محجوب داخل النفق")
+                updateNotification("تعذّر تشغيل محرك SOCKS5 — مرور المتصفح محجوب داخل النفق")
                 healthHandler.removeCallbacks(healthCheck)
                 healthHandler.postDelayed(healthCheck, 5_000)
             } else {
