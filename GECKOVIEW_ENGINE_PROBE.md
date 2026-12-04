@@ -6,7 +6,7 @@ Evaluate Mozilla GeckoView as the embedded Android browser engine for Ghader Bro
 
 Pinned dependency:
 - Artifact: `org.mozilla.geckoview:geckoview`
-- Version: `161.0.20261130185826`
+- Version: `140.0.20250707120347`
 - Channel: Stable
 - Repository: `https://maven.mozilla.org/maven2/`
 
