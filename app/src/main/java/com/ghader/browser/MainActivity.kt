@@ -893,9 +893,16 @@ class MainActivity : Activity() {
             • لم يكتمل عزل ملفات تعريف الارتباط والتخزين لكل ملف شخصي أو وضع التصفح الخاص.
             • لا يوجد ضمان لإخفاء الهوية أو تجاوز أنظمة كشف المواقع.
 
+            حماية إضافية عند توقف خدمة VPN:
+            افتح إعدادات VPN في Android، واختر Ghader Browser ثم فعّل Always-on VPN و«حظر الاتصالات بدون VPN» إذا أتاحهما النظام. هذه خيارات نظام لا يستطيع التطبيق تفعيلها تلقائياً، ويجب التحقق من أثرها على وضع VPN المقيّد بالتطبيق.
+
             لا تعتبر حالة البناء الناجح بديلاً عن اختبارات الشبكة الفعلية على الهاتف.
         """.trimIndent().trimIndent()
         AlertDialog.Builder(this).setTitle("🛡 الحماية والخصوصية").setMessage(message)
+            .setNeutralButton("إعدادات VPN في Android") { _, _ ->
+                runCatching { startActivity(Intent(Settings.ACTION_VPN_SETTINGS)) }
+                    .onFailure { toast("تعذّر فتح إعدادات VPN في Android") }
+            }
             .setPositiveButton("حسناً", null).show()
     }
 
