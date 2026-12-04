@@ -383,9 +383,12 @@ class MainActivity : Activity() {
             .setItems(rows.toTypedArray()) { _, index ->
                 if (index == profiles.size) showAddProxyDialog()
                 else {
+                    proxyRequiredButUnavailable = true
                     ProxyProfiles.activate(this, profiles[index]) { error ->
-                        if (error == null) toast("تم تفعيل البروكسي لكل تبويبات المتصفح")
-                        else toast(error)
+                        if (error == null) {
+                            proxyRequiredButUnavailable = false
+                            toast("تم تفعيل البروكسي لكل تبويبات المتصفح")
+                        } else toast("تم منع التصفح المباشر حتى إصلاح البروكسي: " + error)
                     }
                 }
             }
@@ -442,8 +445,12 @@ class MainActivity : Activity() {
                 val profile = ProxyProfile(name.text.toString().trim().ifBlank { "$scheme $h:$p" },
                     h, p, scheme, "", "")
                 ProxyProfiles.save(this, profile)
+                proxyRequiredButUnavailable = true
                 ProxyProfiles.activate(this, profile) { error ->
-                    if (error == null) toast("تم حفظ البروكسي وتفعيله") else toast(error)
+                    if (error == null) {
+                        proxyRequiredButUnavailable = false
+                        toast("تم حفظ البروكسي وتفعيله")
+                    } else toast("تم منع التصفح المباشر حتى إصلاح البروكسي: " + error)
                 }
                 dialog.dismiss()
             }
@@ -456,11 +463,13 @@ class MainActivity : Activity() {
             toast("نسخة Android System WebView لا تدعم إعداد البروكسي")
             return
         }
+        proxyRequiredButUnavailable = true
         ProxyProfiles.activate(this, profile) { activationError ->
             if (activationError != null) {
                 AlertDialog.Builder(this).setTitle("فشل تفعيل البروكسي").setMessage(activationError).setPositiveButton("حسناً", null).show()
                 return@activate
             }
+            proxyRequiredButUnavailable = false
             val probe = WebView(this)
             probe.settings.javaScriptEnabled = true
             probe.visibility = View.INVISIBLE
