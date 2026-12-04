@@ -9,6 +9,7 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
+import android.net.VpnService
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
@@ -54,6 +55,7 @@ class MainActivity : Activity() {
         private const val HISTORY = "history"
         private const val BOOKMARKS = "bookmarks"
         private const val PREFS = "ghader_browser_settings"
+        private const val VPN_REQUEST_CODE = 7412
         private const val NAVY = 0xFF101C32.toInt()
         private const val PANEL = 0xFF182943.toInt()
         private const val ACCENT = 0xFF62D6C8.toInt()
@@ -384,12 +386,16 @@ class MainActivity : Activity() {
             "${p.name}  •  ${p.type}  •  ${p.host}:${p.port}  •  $auth"
         }.toMutableList()
         rows.add("＋ إضافة بروكسي جديد")
-        rows.add("🛡 إعدادات VPN في أندرويد (Always-on / Block)")
+        rows.add("🛡 تشغيل نفق VPN عبر SOCKS5 (حركة الجهاز)")
+        rows.add("⏹ إيقاف نفق VPN")
+        rows.add("⚙ إعدادات Always-on / Block في Android")
         AlertDialog.Builder(this).setTitle("🌐 Ghader Proxy Manager")
             .setItems(rows.toTypedArray()) { _, index ->
                 when {
                     index == profiles.size -> showAddProxyDialog()
-                    index == profiles.size + 1 -> showSystemVpnGuidance()
+                    index == profiles.size + 1 -> requestVpnPermissionAndStart()
+                    index == profiles.size + 2 -> stopGhaderVpn()
+                    index == profiles.size + 3 -> showSystemVpnGuidance()
                     else -> {
                         proxyRequiredButUnavailable = true
                         ProxyProfiles.activate(this, profiles[index]) { error ->
@@ -413,14 +419,61 @@ class MainActivity : Activity() {
             .setNegativeButton("إغلاق", null).show()
     }
 
+    private fun requestVpnPermissionAndStart() {
+        val profile = ProxyProfiles.active(this)
+        if (profile == null) {
+            toast("فعّل ملف SOCKS5 أولاً من مدير البروكسي")
+            return
+        }
+        if (profile.type != "SOCKS5") {
+            toast("نفق VPN الحالي يدعم SOCKS5 فقط. اختر ملف SOCKS5.")
+            return
+        }
+        val permissionIntent = VpnService.prepare(this)
+        if (permissionIntent != null) {
+            startActivityForResult(permissionIntent, VPN_REQUEST_CODE)
+        } else {
+            startGhaderVpnService()
+        }
+    }
+
+    private fun startGhaderVpnService() {
+        val intent = Intent(this, GhaderVpnService::class.java).setAction(GhaderVpnService.ACTION_START)
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent) else startService(intent)
+            toast("جارٍ تشغيل نفق SOCKS5 VPN…")
+        } catch (error: Exception) {
+            toast("تعذّر بدء خدمة VPN: ${error.message ?: "خطأ غير معروف"}")
+        }
+    }
+
+    private fun stopGhaderVpn() {
+        val intent = Intent(this, GhaderVpnService::class.java).setAction(GhaderVpnService.ACTION_STOP)
+        try {
+            startService(intent)
+            toast("تم طلب إيقاف نفق VPN")
+        } catch (error: Exception) {
+            toast("تعذّر إيقاف VPN: ${error.message ?: "خطأ غير معروف"}")
+        }
+    }
+
+    @Deprecated("Deprecated in Android")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == VPN_REQUEST_CODE) {
+            if (resultCode == Activity.RESULT_OK) startGhaderVpnService()
+            else toast("لم يتم منح إذن VPN؛ لم يبدأ النفق")
+        }
+    }
+
     private fun showSystemVpnGuidance() {
         AlertDialog.Builder(this)
-            .setTitle("حماية VPN على مستوى الجهاز")
+            .setTitle("Always-on VPN و Block connections")
             .setMessage(
-                "الخياران Always-on VPN و Block connections without VPN يتحكمان بحركة الجهاز كلها، وليس بتبويبات المتصفح فقط. " +
-                "حالياً Ghader Browser يستخدم SOCKS5/HTTP Proxy داخل WebView ولا يعمل كخدمة VPN في أندرويد؛ لذلك لا يمكن ربط هذين الخيارين ببروكسي المتصفح مباشرةً بعد. " +
-                "إذا فعّلت الحظر مع عدم وجود تطبيق VPN فعّال، قد ينقطع الإنترنت عن الجهاز كله. " +
-                "يمكنك فتح إعدادات VPN لاختيار مزوّد VPN حقيقي، أما دعم هذين الخيارين مع SOCKS5 داخل Ghader فيتطلب تنفيذ VpnService واختبارها بشكل مستقل."
+                "خدمة Ghader VPN تمرر حركة التطبيقات الأخرى عبر ملف SOCKS5 النشط، بينما يستثني Android تطبيق Ghader نفسه لتفادي دوران اتصال البروكسي؛ وتبقى صفحات WebView مربوطة بوسيط SOCKS5 المحفوظ. " +
+                "بعد تشغيل النفق، يمكنك فتح إعدادات Android واختيار Ghader Browser ضمن Always-on VPN وتفعيل Block connections without VPN إذا كان جهازك يعرض الخيارين. " +
+                "تنبيه: هذا الحظر يؤثر على الجهاز كله وقد يمنع تطبيقات أخرى من الاتصال عند توقف النفق. لا تفعّله قبل التأكد من أن النفق يعمل. " +
+                "إذا تعطل SOCKS5، لا يملك النفق مساراً مباشراً بديلاً؛ لكن تحقق ميدانياً من سلوك جهازك مع Lockdown قبل الاعتماد عليه."
             )
             .setNegativeButton("إغلاق", null)
             .setPositiveButton("فتح إعدادات VPN") { _, _ ->
