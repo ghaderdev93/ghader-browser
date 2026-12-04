@@ -24,7 +24,7 @@ jobs:
         with:
           node-version: '22'
 
-      - name: Test fail-closed SOCKS5 extension behavior
+      - name: Test SOCKS5 extension policy transitions
         run: node --test tools/test-ghader-proxy-extension.mjs
 
       - name: Set up JDK 17
