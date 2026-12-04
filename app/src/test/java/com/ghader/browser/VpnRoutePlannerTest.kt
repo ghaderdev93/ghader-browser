@@ -51,6 +51,18 @@ class VpnRoutePlannerTest {
         assertExactlyOneRoute(routes, "8.8.8.8")
     }
 
+    @Test fun endpointExclusionUsesExactHostPrefixForBothIpFamilies() {
+        val ipv4 = VpnRoutePlanner.endpointPrefix("203.0.113.9")
+        assertEquals(32, ipv4.prefixLength)
+        assertTrue(matches(ipv4, InetAddress.getByName("203.0.113.9")))
+        assertTrue(!matches(ipv4, InetAddress.getByName("203.0.113.8")))
+
+        val ipv6 = VpnRoutePlanner.endpointPrefix("2001:db8::9")
+        assertEquals(128, ipv6.prefixLength)
+        assertTrue(matches(ipv6, InetAddress.getByName("2001:db8::9")))
+        assertTrue(!matches(ipv6, InetAddress.getByName("2001:db8::8")))
+    }
+
     @Test fun rejectsHostnamesAndMalformedAddresses() {
         assertThrows(IllegalArgumentException::class.java) {
             VpnRoutePlanner.routesExcluding("proxy.example.com")
