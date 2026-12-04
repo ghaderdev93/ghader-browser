@@ -10,6 +10,8 @@ import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.os.Environment
 import android.view.Gravity
 import android.view.View
@@ -26,10 +28,17 @@ import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ProgressBar
+import android.widget.Spinner
+import android.widget.ArrayAdapter
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import org.json.JSONArray
+import org.json.JSONObject
+import androidx.webkit.ProxyController
+import androidx.webkit.ProxyConfig
+import androidx.webkit.WebViewFeature
+import java.util.concurrent.Executor
 
 class MainActivity : Activity() {
     private data class BrowserTab(val web: WebView, var title: String = "تبويب جديد", var url: String = HOME)
@@ -207,6 +216,10 @@ class MainActivity : Activity() {
                 }
                 return false
             }
+            override fun onReceivedHttpAuthRequest(view: WebView, handler: android.webkit.HttpAuthHandler, host: String, realm: String) {
+                val proxy = ProxyProfiles.active(this@MainActivity)
+                if (proxy != null && host.equals(proxy.host, ignoreCase = true) && proxy.username.isNotBlank()) handler.proceed(proxy.username, proxy.password) else handler.cancel()
+            }
             override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
                 progress.visibility = View.VISIBLE
                 progress.progress = 8
@@ -301,6 +314,7 @@ class MainActivity : Activity() {
             "☆  المفضلة",
             "◷  سجل التصفح",
             "⇩  التنزيلات",
+            "🌐  مدير البروكسي",
             "⌫  حذف بيانات التصفح",
             "🛡  الحماية والخصوصية",
             "⚙  إعدادات المتصفح",
@@ -314,10 +328,11 @@ class MainActivity : Activity() {
                 3 -> showBookmarks()
                 4 -> showHistory()
                 5 -> showDownloadsInfo()
-                6 -> showClearDataDialog()
-                7 -> showProtection()
-                8 -> showSettings()
-                9 -> finish()
+                6 -> showProxyManager()
+                7 -> showClearDataDialog()
+                8 -> showProtection()
+                9 -> showSettings()
+                10 -> finish()
             }
         }.setNegativeButton("إغلاق القائمة", null).show()
     }
@@ -340,6 +355,157 @@ class MainActivity : Activity() {
                     }
                 }
             }.show()
+    }
+
+    private fun showProxyManager() {
+        val profiles = ProxyProfiles.load(this)
+        val rows = profiles.map { p ->
+            val auth = if (p.username.isBlank()) "بدون مصادقة" else "بمصادقة"
+            "\${p.name}  •  \${p.type}  •  \${p.host}:\${p.port}  •  $auth"
+        }.toMutableList()
+        rows.add("＋ إضافة بروكسي جديد")
+        AlertDialog.Builder(this).setTitle("🌐 Ghader Proxy Manager")
+            .setItems(rows.toTypedArray()) { _, index ->
+                if (index == profiles.size) showAddProxyDialog()
+                else {
+                    ProxyProfiles.activate(this, profiles[index]) { error ->
+                        if (error == null) toast("تم تفعيل البروكسي لكل تبويبات المتصفح")
+                        else toast(error)
+                    }
+                }
+            }
+            .setNeutralButton("اختبار البروكسي") { _, _ ->
+                val active = ProxyProfiles.active(this)
+                if (active == null) toast("أضف بروكسي وفعّله أولاً") else testProxy(active)
+            }
+            .setPositiveButton("فصل البروكسي") { _, _ ->
+                ProxyProfiles.disconnect(this) { error ->
+                    if (error == null) toast("تم فصل البروكسي") else toast(error)
+                }
+            }
+            .setNegativeButton("إغلاق", null).show()
+    }
+
+    private fun showAddProxyDialog() {
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), dp(4))
+        }
+        fun field(hintText: String, type: Int = android.text.InputType.TYPE_CLASS_TEXT): EditText {
+            return EditText(this).apply {
+                hint = hintText
+                inputType = type
+                setSingleLine(true)
+                textSize = 15f
+            }.also { panel.addView(it) }
+        }
+        val name = field("اسم البروكسي")
+        val host = field("IP أو Host")
+        val port = field("Port", android.text.InputType.TYPE_CLASS_NUMBER)
+        val type = Spinner(this).apply {
+            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, listOf("HTTP", "HTTPS", "SOCKS5"))
+        }
+        panel.addView(type)
+        val username = field("اسم المستخدم (اختياري)")
+        val password = field("كلمة المرور (اختياري)", android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD)
+        val dialog = AlertDialog.Builder(this).setTitle("إضافة بروكسي").setView(panel)
+            .setMessage("بيانات الدخول تُحفظ مشفّرة محلياً. SOCKS5 مع اسم مستخدم وكلمة مرور غير مدعوم بعد في طبقة WebView الحالية.")
+            .setNegativeButton("إلغاء", null).setPositiveButton("حفظ وتفعيل", null).create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val h = host.text.toString().trim()
+                val p = port.text.toString().toIntOrNull()
+                if (h.isBlank() || h.any { it.isWhitespace() || it == '/' || it == '@' } || p == null || p !in 1..65535) {
+                    toast("تحقق من عنوان الخادم والمنفذ")
+                    return@setOnClickListener
+                }
+                val scheme = type.selectedItem.toString()
+                if (scheme == "SOCKS5" && username.text.isNotBlank()) {
+                    toast("SOCKS5 مع بيانات دخول غير مدعوم حالياً؛ لم يتم حفظ الإعداد")
+                    return@setOnClickListener
+                }
+                val profile = ProxyProfile(name.text.toString().trim().ifBlank { "$scheme $h:$p" },
+                    h, p, scheme, username.text.toString(), password.text.toString())
+                ProxyProfiles.save(this, profile)
+                ProxyProfiles.activate(this, profile) { error ->
+                    if (error == null) toast("تم حفظ البروكسي وتفعيله") else toast(error)
+                }
+                dialog.dismiss()
+            }
+        }
+        dialog.show()
+    }
+
+    private fun testProxy(profile: ProxyProfile) {
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE)) {
+            toast("نسخة Android System WebView لا تدعم إعداد البروكسي")
+            return
+        }
+        ProxyProfiles.activate(this, profile) { activationError ->
+            if (activationError != null) {
+                AlertDialog.Builder(this).setTitle("فشل تفعيل البروكسي").setMessage(activationError).setPositiveButton("حسناً", null).show()
+                return@activate
+            }
+            val probe = WebView(this)
+            probe.settings.javaScriptEnabled = true
+            probe.visibility = View.INVISIBLE
+            pageHost.addView(probe, FrameLayout.LayoutParams(dp(2), dp(2)))
+            var finished = false
+            fun finishTest(message: String) {
+                if (finished) return
+                finished = true
+                Handler(Looper.getMainLooper()).removeCallbacksAndMessages(probe)
+                pageHost.removeView(probe)
+                probe.stopLoading()
+                probe.destroy()
+                AlertDialog.Builder(this).setTitle("نتيجة فحص البروكسي").setMessage(message)
+                    .setPositiveButton("حسناً", null).show()
+            }
+            val timeout = Runnable { finishTest("تعذّر إكمال الفحص خلال 25 ثانية. قد يكون البروكسي غير متاح أو لا يدعم الاتصال المطلوب.") }
+            Handler(Looper.getMainLooper()).postAtTime(timeout, probe, android.os.SystemClock.uptimeMillis() + 25000)
+            probe.webViewClient = object : WebViewClient() {
+                override fun onReceivedHttpAuthRequest(view: WebView, handler: android.webkit.HttpAuthHandler, host: String, realm: String) {
+                    if (host.equals(profile.host, true) && profile.username.isNotBlank()) handler.proceed(profile.username, profile.password) else handler.cancel()
+                }
+                override fun onPageFinished(view: WebView, url: String?) {
+                    view.evaluateJavascript("(function(){return document.body ? document.body.innerText : '';})()") { raw ->
+                        try {
+                            val body = org.json.JSONTokener(raw).nextValue() as String
+                            val data = JSONObject(body)
+                            if (!data.optBoolean("success", false)) {
+                                finishTest("وصل الرد، لكن خدمة تحديد الموقع لم تؤكد عنوان IP. لم نعتبر الاختبار ناجحاً.")
+                                return@evaluateJavascript
+                            }
+                            val ip = data.optString("ip", "غير متاح")
+                            val country = data.optString("country", "غير متاح")
+                            val city = data.optString("city", "غير متاح")
+                            val postal = data.optString("postal", "غير متاح").ifBlank { "غير متاح" }
+                            val tz = data.optJSONObject("timezone")?.optString("id", "غير متاح") ?: "غير متاح"
+                            val deviceTz = java.util.TimeZone.getDefault().id
+                            val offsetMatch = runCatching {
+                                java.util.TimeZone.getTimeZone(tz).getOffset(System.currentTimeMillis()) ==
+                                    java.util.TimeZone.getDefault().getOffset(System.currentTimeMillis())
+                            }.getOrDefault(false)
+                            val security = data.optJSONObject("security")
+                            val flags = mutableListOf<String>()
+                            if (security?.optBoolean("proxy", false) == true) flags.add("عنوان مصنّف كبروكسي")
+                            if (security?.optBoolean("vpn", false) == true) flags.add("مؤشر VPN")
+                            if (security?.optBoolean("tor", false) == true) flags.add("مؤشر Tor")
+                            if (security?.optBoolean("hosting", false) == true) flags.add("عنوان استضافة/مركز بيانات")
+                            val warning = if (flags.isEmpty()) "لم تُرجع خدمة الفحص مؤشرات Proxy/VPN/Tor/Hosting" else "تحذير: " + flags.joinToString("، ")
+                            val result = "حالة الاتصال: متصل عبر فحص WebView\nIP الظاهر: $ip\nالدولة: $country\nالمدينة: $city\nالرمز البريدي: $postal\n\nتوقيت البروكسي: $tz\nتوقيت الجهاز: $deviceTz\nتطابق فرق التوقيت الحالي: " + (if (offsetMatch) "نعم" else "لا") + "\n\nمؤشرات السمعة/نوع الشبكة:\n$warning\n\nملاحظة: تحديد الموقع تقريبي، وهذه مؤشرات نوع الشبكة وليست حكماً نهائياً على سمعة عنوان IP."
+                            finishTest(result)
+                        } catch (_: Exception) {
+                            finishTest("وصلت استجابة غير مفهومة من خدمة الفحص. لم يتم تأكيد نجاح البروكسي.")
+                        }
+                    }
+                }
+                override fun onReceivedError(view: WebView, request: WebResourceRequest, error: android.webkit.WebResourceError) {
+                    if (request.isForMainFrame) finishTest("فشل الاتصال بخدمة الفحص عبر البروكسي: " + error.description)
+                }
+            }
+            probe.loadUrl("https://ipwho.is/")
+        }
     }
 
     private fun showTabs() {
