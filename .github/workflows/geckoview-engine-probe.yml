@@ -14,7 +14,7 @@ jobs:
   build-geckoview-probe:
     name: Resolve GeckoView and build Android probe
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 40
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -31,12 +31,12 @@ jobs:
           packages: platform-tools
 
       - name: Install Android SDK packages
-        run: sdkmanager "platforms;android-37.0" "build-tools;36.0.0"
+        run: sdkmanager "platforms;android-37.0" "build-tools;37.0.0"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '9.3.1'
+          gradle-version: '9.8.2'
 
       - name: Build and test GeckoView integration probe
         run: gradle --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
@@ -57,6 +57,7 @@ jobs:
             echo "## GeckoView probe build"
             echo
             echo "This APK contains the pinned Mozilla GeckoView library and an isolated, non-launcher engine probe activity."
+            echo "The built-in SOCKS5 WebExtension is included as a prototype but is not certified by CI."
             echo "The existing launcher remains the legacy WebView screen. This artifact is not yet a production GeckoView browser."
-            echo "SOCKS5 authentication, remote DNS, browser-only fail-closed routing, profile isolation, downloads, private mode, and UI migration are not certified by this build."
+            echo "SOCKS5 authentication, remote DNS, browser-only fail-closed routing, profile isolation, downloads, private mode, and UI migration still require physical-device acceptance tests."
           } >> "$GITHUB_STEP_SUMMARY"
