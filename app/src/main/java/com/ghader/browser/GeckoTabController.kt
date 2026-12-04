@@ -20,6 +20,8 @@ internal class GeckoTabController(
     /** Stable Gecko storage namespace; sessions with the same ID share site data. */
     private val contextId: String = "ghader-default",
     private val privateMode: Boolean = false,
+    /** Re-check proxy/VPN readiness for every Gecko navigation, including subframes. */
+    private val networkAllowed: () -> Boolean = { true },
 ) {
     init {
         require(contextId.isNotBlank()) { "Gecko profile context ID must not be blank" }
@@ -112,7 +114,7 @@ internal class GeckoTabController(
                 session: GeckoSession,
                 request: GeckoSession.NavigationDelegate.LoadRequest
             ): GeckoResult<AllowOrDeny>? {
-                return if (GeckoNavigationPolicy.isAllowed(request.uri)) {
+                return if (networkAllowed() && GeckoNavigationPolicy.isAllowed(request.uri)) {
                     null
                 } else {
                     GeckoResult.deny()
@@ -162,7 +164,7 @@ internal class GeckoTabController(
         check(!destroyed) { "GeckoTabController has been destroyed" }
         val tab = tabId?.let(tabs::get) ?: return false
         val target = url.trim()
-        if (!GeckoNavigationPolicy.isAllowed(target)) return false
+        if (!networkAllowed() || !GeckoNavigationPolicy.isAllowed(target)) return false
 
         tab.url = target
         onTabMetadataChanged?.invoke(tab)
