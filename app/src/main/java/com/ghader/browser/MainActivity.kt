@@ -524,6 +524,10 @@ class MainActivity : Activity() {
     private fun startGhaderVpnService() {
         val intent = Intent(this, GhaderVpnService::class.java).setAction(GhaderVpnService.ACTION_START)
         try {
+            val preferences = getSharedPreferences(PREFS, MODE_PRIVATE)
+            if (!preferences.getBoolean("vpn_tunnel_active", false)) {
+                preferences.edit().remove("vpn_tunnel_error").apply()
+            }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent) else startService(intent)
             toast("جارٍ تشغيل نفق SOCKS5 VPN…")
             awaitVpnReady()
