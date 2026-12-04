@@ -24,6 +24,8 @@ const DIRECT_SETTINGS = { proxyType: "none" };
 let mode = "required";
 let profile = null;
 let nativePort = null;
+let originalNetworkPrediction = null;
+let originalPeerConnection = null;
 
 function validProfile(value) {
   if (!value || typeof value !== "object") return false;
@@ -66,18 +68,52 @@ async function setBlackhole() {
   await browser.proxy.settings.set({ value: BLACKHOLE_SETTINGS });
 }
 
+async function capturePrivacyDefaults() {
+  const [network, peer] = await Promise.all([
+    browser.privacy.network.networkPredictionEnabled.get({}),
+    browser.privacy.network.peerConnectionEnabled.get({})
+  ]);
+  originalNetworkPrediction = network.value;
+  originalPeerConnection = peer.value;
+}
+
+async function enforceProxyPrivacy() {
+  // Prevent speculative DNS/network pre-resolution and WebRTC peer connections.
+  await Promise.all([
+    browser.privacy.network.networkPredictionEnabled.set({ value: false }),
+    browser.privacy.network.peerConnectionEnabled.set({ value: false })
+  ]);
+}
+
+async function restorePrivacyDefaults() {
+  if (originalNetworkPrediction === null || originalPeerConnection === null) {
+    throw new Error("Privacy defaults were not captured");
+  }
+  await Promise.all([
+    browser.privacy.network.networkPredictionEnabled.set({
+      value: originalNetworkPrediction
+    }),
+    browser.privacy.network.peerConnectionEnabled.set({
+      value: originalPeerConnection
+    })
+  ]);
+}
+
 async function applyNativeConfig(message) {
   if (!message || typeof message !== "object") {
     mode = "required";
     profile = null;
     await setBlackhole();
+    await enforceProxyPrivacy();
     return false;
   }
 
   if (message.mode === "direct") {
     mode = "required";
     profile = null;
+    await setBlackhole();
     await browser.proxy.settings.set({ value: DIRECT_SETTINGS });
+    await restorePrivacyDefaults();
     mode = "direct";
     return true;
   }
@@ -86,6 +122,7 @@ async function applyNativeConfig(message) {
     mode = "required";
     profile = null;
     await setBlackhole();
+    await enforceProxyPrivacy();
     profile = {
       host: message.profile.host.trim(),
       port: message.profile.port,
@@ -99,12 +136,16 @@ async function applyNativeConfig(message) {
   mode = "required";
   profile = null;
   await setBlackhole();
+  await enforceProxyPrivacy();
   return false;
 }
 
 async function startNativeBridge() {
-  // Establish a fail-closed browser-wide default before accepting any profile.
+  // Establish blocked routing and privacy restrictions before accepting any profile.
+  await capturePrivacyDefaults();
   await setBlackhole();
+  await enforceProxyPrivacy();
+
   nativePort = browser.runtime.connectNative(NATIVE_APP);
   nativePort.onMessage.addListener(async (message) => {
     if (!message || message.type !== "configure") return;
@@ -114,7 +155,10 @@ async function startNativeBridge() {
     } catch (_error) {
       mode = "required";
       profile = null;
-      try { await setBlackhole(); } catch (_ignored) {}
+      try {
+        await setBlackhole();
+        await enforceProxyPrivacy();
+      } catch (_ignored) {}
     }
     nativePort.postMessage({
       type: "configured",
@@ -126,7 +170,9 @@ async function startNativeBridge() {
     nativePort = null;
     mode = "required";
     profile = null;
-    setBlackhole().catch(() => {});
+    setBlackhole()
+      .then(enforceProxyPrivacy)
+      .catch(() => {});
   });
   nativePort.postMessage({ type: "ready" });
 }
@@ -134,5 +180,5 @@ async function startNativeBridge() {
 startNativeBridge().catch(() => {
   mode = "required";
   profile = null;
-  // If the browser-level blackhole cannot be installed, do not start the bridge.
+  // If fail-closed routing or privacy restrictions cannot be installed, do not start the bridge.
 });
