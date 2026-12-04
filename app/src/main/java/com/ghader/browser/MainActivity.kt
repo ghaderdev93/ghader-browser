@@ -266,6 +266,12 @@ class MainActivity : Activity() {
             }
         }
         web.setDownloadListener(DownloadListener { downloadUrl, userAgent, disposition, mime, _ ->
+            // Android DownloadManager does not inherit WebView's ProxyController route.
+            // Block downloads in proxy-required mode rather than silently sending them direct.
+            if (proxyRequiredButUnavailable || ProxyProfiles.isRequired(this)) {
+                toast("التنزيل متوقف في وضع البروكسي حالياً لتجنب اتصال مباشر خارج البروكسي")
+                return@DownloadListener
+            }
             val uri = runCatching { Uri.parse(downloadUrl) }.getOrNull()
             if (uri?.scheme != "https" || uri.host.isNullOrBlank()) {
                 toast("تم حظر تنزيل غير آمن")
