@@ -34,6 +34,7 @@ internal class GeckoTabController(
     private var nextId = 1L
     private var activeId: Long? = null
     private var destroyed = false
+    private var hostActive = false
 
     val allTabs: List<Tab>
         get() = tabs.values.toList()
@@ -193,8 +194,9 @@ internal class GeckoTabController(
      */
     fun setHostActive(active: Boolean) {
         if (destroyed) return
+        hostActive = active
         tabs.values.forEach { tab ->
-            runCatching { tab.session.setActive(active && tab.id == activeId) }
+            runCatching { tab.session.setActive(hostActive && tab.id == activeId) }
         }
     }
 
@@ -217,9 +219,14 @@ internal class GeckoTabController(
 
     private fun attach(tab: Tab) {
         if (activeId == tab.id) return
+        val previous = activeId?.let(tabs::get)
+        if (previous != null && previous.id != tab.id) {
+            runCatching { previous.session.setActive(false) }
+        }
         view.releaseSession()
         view.setSession(tab.session)
         activeId = tab.id
+        runCatching { tab.session.setActive(hostActive) }
         onActiveTabChanged?.invoke(tab)
     }
 }
