@@ -681,7 +681,8 @@ class MainActivity : Activity() {
         // use the same Android per-app VPN route as ordinary browser traffic.
         proxyRequiredButUnavailable = false
         val probe = WebView(this)
-        probe.settings.javaScriptEnabled = false
+        // The probe reads the JSON response body with evaluateJavascript; this is a short-lived hidden WebView, not a browsing tab.
+        probe.settings.javaScriptEnabled = true
         probe.visibility = View.INVISIBLE
         pageHost.addView(probe, FrameLayout.LayoutParams(dp(2), dp(2)))
             var finished = false
