@@ -21,17 +21,17 @@ The engine and toolchain versions are pinned intentionally. Do not use floating/
 
 ## What this change implements
 
-- Adds Mozilla Maven to Gradle dependency resolution.
-- Adds the pinned GeckoView stable AAR dependency.
-- Adds `GeckoViewEngineProbeActivity`, an isolated test screen that creates a GeckoRuntime and GeckoSession and loads a web page.
-- Registers the probe as a non-exported, non-launcher activity.
-- Adds a GitHub Actions workflow to resolve the dependency, run Android unit tests/lint, and assemble a debug APK.
+- Adds Mozilla Maven to Gradle dependency resolution and pins the GeckoView stable AAR.
+- Makes `MainActivity` the launcher browser and hosts the GeckoView-backed tab controller.
+- Adds a separate non-exported engine probe activity for isolated runtime checks.
+- Uses the Android per-app `VpnService` and Hev native SOCKS5 tunnel as a separate routing layer.
+- Adds Android unit tests, lint, and an arm64 debug APK CI build.
 
-## What this change does NOT implement
+## What remains incomplete and is NOT production-accepted
 
-The existing launcher is still `MainActivity` and still uses Android WebView. The probe is not yet the Ghader production browser.
+The GeckoView launcher migration is implemented in source, but the browser is still an engineering build, not a production-ready release.
 
-No claim is made that any of the following works with GeckoView yet:
+The following are not yet proven to work end-to-end:
 - SOCKS5 username/password authentication
 - Remote DNS through SOCKS5
 - Browser-only proxy routing or fail-closed/no-direct-fallback behavior
@@ -40,7 +40,7 @@ No claim is made that any of the following works with GeckoView yet:
 - Production tabs, history, bookmarks, downloads, or Quick Wipe integration
 - Premium Ghader UI migration
 
-The existing WebView proxy implementation must not be assumed to control GeckoView traffic. A separate engine-specific network design and acceptance tests are required before switching the launcher.
+The existing WebView proxy implementation does not control GeckoView traffic. GeckoView currently relies on the per-app Android SOCKS5 VPN; native Chromium proxy integration is not present. A separate engine-specific network design and acceptance tests are required before any production release.
 
 ## Acceptance gates
 
@@ -48,7 +48,7 @@ The existing WebView proxy implementation must not be assumed to control GeckoVi
 2. Install on a physical Android ARM64 device and verify page rendering, navigation, lifecycle, and process recovery.
 3. Design and implement GeckoView-specific proxy integration. If the required authenticated SOCKS5 behavior cannot be implemented and proven without a direct-network fallback, reject this engine for Ghader's proxy mode.
 4. Port profile isolation, private mode, downloads, and browser UI with explicit tests.
-5. Switch the launcher only after all critical acceptance tests pass.
+5. Keep the GeckoView launcher only as an engineering migration until all critical acceptance tests pass; do not label the current APK production-ready.
 
 ## Cost and build model
 
