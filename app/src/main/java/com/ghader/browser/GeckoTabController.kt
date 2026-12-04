@@ -9,9 +9,10 @@ import org.mozilla.geckoview.GeckoView
 /**
  * Owns GeckoSession instances for browser tabs.
  *
- * This controller contains no proxy implementation: network traffic remains
- * owned by GhaderVpnService. MainActivity must not switch to it until the
- * remaining browser features and the full VPN lifecycle have been migrated.
+ * This controller owns the GeckoView sessions used by MainActivity.
+ * It contains no proxy implementation: network traffic remains owned by
+ * GhaderVpnService. Features not yet migrated are disclosed in the browser's
+ * protection screen and must not be represented as completed.
  */
 internal class GeckoTabController(
     private val runtime: GeckoRuntime,
