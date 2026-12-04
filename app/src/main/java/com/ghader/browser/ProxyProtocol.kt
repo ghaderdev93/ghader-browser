@@ -28,7 +28,7 @@ internal object ProxyProtocol {
 
     fun formatAuthority(host: String, port: Int): String {
         require(port in 1..65535) { "Invalid CONNECT port" }
-        require(host.isNotBlank() && host.none { it.isWhitespace() || it.isISOControl() || it == '/' || it == '\\\\' || it == '@' || it == '?' || it == '#' }) { "Invalid CONNECT host" }
+        require(host.isNotBlank() && host.none { it.isWhitespace() || it.isISOControl() || it == '/' || it == '\\' || it == '@' || it == '?' || it == '#' }) { "Invalid CONNECT host" }
         val formattedHost = if (host.contains(':') && !host.startsWith("[")) "[$host]" else host
         return "$formattedHost:$port"
     }
