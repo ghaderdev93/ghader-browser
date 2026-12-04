@@ -1,0 +1,73 @@
+name: Cromite upstream audit
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '23 7 * * *'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cromite-upstream-audit
+  cancel-in-progress: true
+
+jobs:
+  audit:
+    name: Verify upstream Android release metadata
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Read latest Cromite release and verify immutable source metadata
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          api='https://api.github.com/repos/uazo/cromite/releases/latest'
+          release="$(curl --fail --silent --show-error -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' "$api")"
+          tag="$(jq -r '.tag_name' <<< "$release")"
+          commit="${tag##*-}"
+          version="${tag#v}"
+          version="${version%-*}"
+          test -n "$tag" && test "$tag" != null
+          if [[ ! "$commit" =~ ^[0-9a-f]{40}$ ]]; then
+            echo 'Release tag does not contain a full immutable Cromite commit.' >&2
+            exit 1
+          fi
+          asset="$(jq -c '[.assets[] | select(.name == "arm64_ChromePublic.apk")][0] // empty' <<< "$release")"
+          if [[ -z "$asset" ]]; then
+            echo "No arm64_ChromePublic.apk asset in $tag" >&2
+            exit 1
+          fi
+          digest="$(jq -r '.digest // empty' <<< "$asset")"
+          size="$(jq -r '.size' <<< "$asset")"
+          url="$(jq -r '.browser_download_url' <<< "$asset")"
+          if [[ ! "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo 'Upstream release did not publish a SHA-256 asset digest.' >&2
+            exit 1
+          fi
+          release_file="$(curl --fail --silent --show-error "https://raw.githubusercontent.com/uazo/cromite/$commit/build/RELEASE")"
+          if [[ "$release_file" != "$version" ]]; then
+            echo "Release tag version ($version) does not match pinned build/RELEASE ($release_file)." >&2
+            exit 1
+          fi
+          patch_list="$(curl --fail --silent --show-error "https://raw.githubusercontent.com/uazo/cromite/$commit/build/cromite_patches_list.txt")"
+          if [[ -z "$patch_list" ]]; then
+            echo 'Pinned Cromite patch list is empty.' >&2
+            exit 1
+          fi
+          {
+            echo '## Cromite upstream candidate audit'
+            echo
+            echo "- Release: [$tag]($(jq -r '.html_url' <<< "$release"))"
+            echo "- Immutable Cromite commit: `$commit`"
+            echo "- Chromium base marker: `$release_file`"
+            echo "- Android asset: [arm64_ChromePublic.apk]($url)"
+            echo "- Asset size: $size bytes"
+            echo "- Published digest: `$digest`"
+            echo "- Ordered patch list: present"
+            echo
+            echo '**Important:** this audit verifies release metadata only. It does not establish that Chromium is current, that the Docker image is available or trusted, or that Ghader integration/security tests pass.'
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "Audited $tag ($digest)"
