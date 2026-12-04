@@ -66,7 +66,14 @@ class GeckoViewEngineProbeActivity : Activity() {
                                 }
                                 if (pendingLoad) {
                                     pendingLoad = false
-                                    loadAddress()
+                                    if (accepted) {
+                                        loadAddress()
+                                    } else {
+                                        // Never navigate after a rejected proxy configuration.
+                                        // Keep the session idle while the extension remains fail-closed.
+                                        session?.stop()
+                                        status.text = "تم رفض إعداد الاتصال — التصفح محجوب"
+                                    }
                                 }
                             }
                         }
