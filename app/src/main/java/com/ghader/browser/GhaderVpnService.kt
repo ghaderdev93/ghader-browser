@@ -133,7 +133,8 @@ class GhaderVpnService : VpnService() {
 
             // The native engine needs a YAML file. Create it with MODE_PRIVATE so
             // proxy credentials are readable only by this app's Linux UID.
-            val config = File(cacheDir, "ghader-hev-socks5.yml")
+            // openFileOutput writes under filesDir; keep the native path identical.
+            val config = File(filesDir, "ghader-hev-socks5.yml")
             configFile = config
             openFileOutput(config.name, MODE_PRIVATE).bufferedWriter(Charsets.UTF_8).use {
                 it.write(buildConfig(profile))
