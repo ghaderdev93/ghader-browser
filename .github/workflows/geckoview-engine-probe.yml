@@ -65,7 +65,7 @@ jobs:
             echo "## GeckoView probe build"
             echo
             echo "This APK contains the pinned Mozilla GeckoView library and an isolated, non-launcher engine probe activity."
-            echo "The built-in SOCKS5 WebExtension is included as a prototype but is not certified by CI."
+            echo "The GeckoView probe uses the existing per-app Android VPN as its only SOCKS5 transport; no WebExtension proxy is installed by the probe."
             echo "The existing launcher remains the legacy WebView screen. This artifact is not yet a production GeckoView browser."
             echo "SOCKS5 authentication, remote DNS, browser-only fail-closed routing, profile isolation, downloads, private mode, and UI migration still require physical-device acceptance tests."
           } >> "$GITHUB_STEP_SUMMARY"
