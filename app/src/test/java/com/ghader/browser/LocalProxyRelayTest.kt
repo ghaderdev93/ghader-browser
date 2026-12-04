@@ -246,7 +246,7 @@ class LocalProxyRelayTest {
             Socket("127.0.0.1", relay.port).use { client ->
                 client.soTimeout = 5_000
                 client.getOutputStream().write(
-                    "CONNECT reject.example:443 HTTP/1.1\\r\\nHost: reject.example:443\\r\\n\\r\\n"
+                    "CONNECT reject.example:443 HTTP/1.1\r\nHost: reject.example:443\r\n\r\n"
                         .toByteArray(StandardCharsets.ISO_8859_1)
                 )
                 client.getOutputStream().flush()
