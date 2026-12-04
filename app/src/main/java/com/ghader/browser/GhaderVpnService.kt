@@ -16,17 +16,16 @@ import android.os.Looper
 import android.os.ParcelFileDescriptor
 import hev.htproxy.TProxyService
 import java.io.File
-import java.net.Inet6Address
-import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.Socket
 
 /**
  * Device VPN tunnel backed by the pinned Hev SOCKS5 engine.
  *
- * Ghader Browser itself is excluded from the TUN so its native upstream socket
- * cannot loop into the tunnel. Browser WebView traffic is separately forced
- * through the saved SOCKS5 profile by ProxyProfiles/LocalProxyRelay.
+ * The browser UID remains inside the TUN. Only routes to the numeric SOCKS5
+ * server IP are excluded, so native UDP/WebRTC and other browser sockets are
+ * routed through the tunnel while the upstream SOCKS socket avoids recursion.
+ * WebView HTTP(S) requests also retain the explicit local proxy relay.
  */
 class GhaderVpnService : VpnService() {
     companion object {
@@ -116,14 +115,15 @@ class GhaderVpnService : VpnService() {
                 .setSession("Ghader Browser — SOCKS5")
                 .setMtu(1500)
                 .addAddress("198.18.0.1", 30)
-                .addRoute("0.0.0.0", 0)
                 .addDnsServer("198.18.0.2")
                 .addAddress("fc00::1", 126)
-                .addRoute("::", 0)
 
-            // The app's own upstream proxy connection stays outside its TUN.
-            // WebView is separately pinned to LocalProxyRelay -> this same SOCKS5.
-            builder.addDisallowedApplication(packageName)
+            // Route the entire browser UID through TUN, excluding only the
+            // numeric SOCKS server IP so Hev and LocalProxyRelay can reach it
+            // without looping. All other TCP/UDP destinations remain tunneled.
+            VpnRoutePlanner.routesExcluding(profile.host).forEach { route ->
+                builder.addRoute(route.address, route.prefixLength)
+            }
 
             val established = builder.establish()
                 ?: throw IllegalStateException("رفض Android إنشاء واجهة VPN؛ تحقق من إذن VPN")
