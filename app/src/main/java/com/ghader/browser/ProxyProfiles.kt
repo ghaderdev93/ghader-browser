@@ -1,12 +1,17 @@
 package com.ghader.browser
 
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import androidx.webkit.ProxyConfig
 import androidx.webkit.ProxyController
 import androidx.webkit.WebViewFeature
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.Executor
+
+private val proxyMainHandler = Handler(Looper.getMainLooper())
+private val proxyMainExecutor = Executor { command -> proxyMainHandler.post(command) }
 
 internal data class ProxyProfile(
     val name: String,
@@ -63,7 +68,7 @@ internal object ProxyProfiles {
         }
         try {
             val config = ProxyConfig.Builder().addProxyRule(url).build()
-            ProxyController.getInstance().setProxyOverride(config, Executor { command -> command.run() }, Runnable {
+            ProxyController.getInstance().setProxyOverride(config, proxyMainExecutor, Runnable {
                 context.getSharedPreferences("ghader_browser_settings", Context.MODE_PRIVATE)
                     .edit().putString(ACTIVE_KEY, profile.name).apply()
                 callback(null)
