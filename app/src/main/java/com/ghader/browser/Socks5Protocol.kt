@@ -17,9 +17,18 @@ internal object Socks5Protocol {
         password: String = ""
     ) {
         require(port in 1..65535) { "Invalid SOCKS5 destination port" }
-        val hostBytes = host.toByteArray(StandardCharsets.UTF_8)
-        require(hostBytes.isNotEmpty() && hostBytes.size <= 255) { "Destination host is too long" }
-        require(host.none { it.isISOControl() }) { "Invalid SOCKS5 destination host" }
+        require(host.isNotBlank() && host.none { it.isISOControl() }) { "Invalid SOCKS5 destination host" }
+        val literalAddress = when {
+            host.contains(':') -> java.net.InetAddress.getByName(host).address
+                .also { require(it.size == 16) { "Invalid IPv6 destination" } }
+            host.matches(Regex("[0-9]{1,3}(\\\\.[0-9]{1,3}){3}")) ->
+                host.split('.').map { part ->
+                    part.toInt().also { require(it in 0..255) { "Invalid IPv4 destination" } }.toByte()
+                }.toByteArray()
+            else -> null
+        }
+        val hostBytes = if (literalAddress == null) host.toByteArray(StandardCharsets.UTF_8) else byteArrayOf()
+        require(literalAddress != null || hostBytes.isNotEmpty() && hostBytes.size <= 255) { "Destination host is too long" }
 
         val input = DataInputStream(inputStream)
         val output = DataOutputStream(outputStream)
@@ -52,13 +61,25 @@ internal object Socks5Protocol {
             }
         }
 
-        // ATYP=3 sends the hostname to the proxy for remote DNS resolution.
+        // Domain names use ATYP=3 so the SOCKS server, not the device, resolves DNS.
         output.writeByte(5)
         output.writeByte(1)
         output.writeByte(0)
-        output.writeByte(3)
-        output.writeByte(hostBytes.size)
-        output.write(hostBytes)
+        when {
+            literalAddress != null && literalAddress.size == 4 -> {
+                output.writeByte(1)
+                output.write(literalAddress)
+            }
+            literalAddress != null -> {
+                output.writeByte(4)
+                output.write(literalAddress)
+            }
+            else -> {
+                output.writeByte(3)
+                output.writeByte(hostBytes.size)
+                output.write(hostBytes)
+            }
+        }
         output.writeShort(port)
         output.flush()
 
