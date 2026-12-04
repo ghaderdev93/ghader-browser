@@ -70,7 +70,7 @@ val downloadHevTunnelAar by tasks.registering {
 dependencies {
     implementation(files(hevTunnelAar))
     implementation("androidx.webkit:webkit:1.12.1")
-    // GeckoView remains a non-launcher probe until routing and device acceptance gates pass.
+    // GeckoView is the primary browser runtime; real-device network acceptance remains a separate release gate.
     implementation("org.mozilla.geckoview:geckoview:161.0.20261130185826")
     testImplementation("junit:junit:4.13.2")
 }
