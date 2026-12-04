@@ -397,8 +397,11 @@ class MainActivity : Activity() {
                             if (name.isBlank()) {
                                 toast("اكتب اسماً للملف")
                             } else {
-                                val created = ProfileContexts.create(this, name)
-                                switchProfile(created.id)
+                                runCatching { ProfileContexts.create(this, name) }
+                                    .onSuccess { switchProfile(it.id) }
+                                    .onFailure { error ->
+                                        toast(error.message ?: "تعذّر إنشاء ملف التصفح")
+                                    }
                             }
                         }.show()
                 } else {
@@ -409,12 +412,12 @@ class MainActivity : Activity() {
     }
 
     private fun switchProfile(profileId: String) {
-        privateBrowsingEnabled = false
-        privateContextId = null
         if (!ProfileContexts.select(this, profileId)) {
             toast("تعذّر اختيار ملف التصفح")
             return
         }
+        privateBrowsingEnabled = false
+        privateContextId = null
         geckoController?.destroy()
         geckoController = null
         initializeGeckoController()
