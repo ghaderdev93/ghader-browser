@@ -236,6 +236,10 @@ class MainActivity : Activity() {
     }
 
     private fun addTab(url: String) {
+        if (!GeckoNavigationPolicy.isAllowed(url)) {
+            toast("تم حظر عنوان غير آمن أو غير صالح")
+            return
+        }
         if (proxyTrafficBlocked()) {
             toast("التصفح متوقف لأن البروكسي المحفوظ غير متاح. أصلح البروكسي أو افصله يدوياً.")
             return
@@ -276,6 +280,11 @@ class MainActivity : Activity() {
                 return false
             }
             override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
+                if (url != null && !GeckoNavigationPolicy.isAllowed(url)) {
+                    view.stopLoading()
+                    toast("تم إيقاف إعادة توجيه إلى عنوان غير آمن")
+                    return
+                }
                 progress.visibility = View.VISIBLE
                 progress.progress = 8
                 if (tabs.indexOfFirst { it.web === view } == active) address.setText(url ?: "")
