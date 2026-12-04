@@ -388,6 +388,7 @@ class MainActivity : Activity() {
         rows.add("＋ إضافة بروكسي جديد")
         rows.add("🛡 تشغيل نفق VPN عبر SOCKS5 (حركة الجهاز)")
         rows.add("⏹ إيقاف نفق VPN")
+        rows.add("📊 حالة نفق VPN")
         rows.add("⚙ إعدادات Always-on / Block في Android")
         AlertDialog.Builder(this).setTitle("🌐 Ghader Proxy Manager")
             .setItems(rows.toTypedArray()) { _, index ->
@@ -395,7 +396,8 @@ class MainActivity : Activity() {
                     index == profiles.size -> showAddProxyDialog()
                     index == profiles.size + 1 -> requestVpnPermissionAndStart()
                     index == profiles.size + 2 -> stopGhaderVpn()
-                    index == profiles.size + 3 -> showSystemVpnGuidance()
+                    index == profiles.size + 3 -> showVpnStatus()
+                    index == profiles.size + 4 -> showSystemVpnGuidance()
                     else -> {
                         proxyRequiredButUnavailable = true
                         ProxyProfiles.activate(this, profiles[index]) { error ->
@@ -464,6 +466,19 @@ class MainActivity : Activity() {
             if (resultCode == Activity.RESULT_OK) startGhaderVpnService()
             else toast("لم يتم منح إذن VPN؛ لم يبدأ النفق")
         }
+    }
+
+    private fun showVpnStatus() {
+        val preferences = getSharedPreferences(PREFS, MODE_PRIVATE)
+        val engineActive = GhaderVpnService.isActive && preferences.getBoolean("vpn_tunnel_active", false)
+        val error = preferences.getString("vpn_tunnel_error", null)
+        val message = when {
+            engineActive -> "الحالة: محرك SOCKS5 يعمل.\nالمسارات: IPv4 وIPv6.\nDNS: عبر عنوان DNS الداخلي للنفق.\nتطبيق Ghader نفسه مستثنى لتفادي دوران اتصال البروكسي، وWebView يستخدم ملف SOCKS5 المحفوظ."
+            !error.isNullOrBlank() -> "الحالة: النفق غير جاهز أو توقف.\nآخر سبب: $error\nإذا بقيت واجهة VPN قائمة، فإن المرور يظل محجوباً داخل النفق ولا يتحول تلقائياً إلى اتصال مباشر."
+            else -> "لا يوجد تأكيد حالي على تشغيل نفق VPN. فعّل ملف SOCKS5 أولاً ثم ابدأ النفق."
+        }
+        AlertDialog.Builder(this).setTitle("حالة Ghader VPN").setMessage(message)
+            .setPositiveButton("حسناً", null).show()
     }
 
     private fun showSystemVpnGuidance() {
