@@ -31,10 +31,10 @@ class ProxyProtocolTest {
     }
 
     @Test fun readsOnlyThroughHeaderTerminatorAndLeavesTunnelBytes() {
-        val bytes = "CONNECT example.com:443 HTTP/1.1\\r\\nHost: example.com\\r\\n\\r\\nTLS".toByteArray(StandardCharsets.ISO_8859_1)
+        val bytes = "CONNECT example.com:443 HTTP/1.1\r\nHost: example.com\r\n\r\nTLS".toByteArray(StandardCharsets.ISO_8859_1)
         val input = ByteArrayInputStream(bytes)
         val header = ProxyProtocol.readHeader(input)
-        assertArrayEquals("CONNECT example.com:443 HTTP/1.1\\r\\nHost: example.com\\r\\n\\r\\n".toByteArray(StandardCharsets.ISO_8859_1), header)
+        assertArrayEquals("CONNECT example.com:443 HTTP/1.1\r\nHost: example.com\r\n\r\n".toByteArray(StandardCharsets.ISO_8859_1), header)
         assertEquals('T'.code, input.read())
     }
 
