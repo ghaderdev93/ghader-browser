@@ -58,7 +58,7 @@ class GhaderVpnService : VpnService() {
                     .apply()
                 updateNotification("توقف المحرك — مرور المتصفح محجوب داخل النفق")
             }
-            healthHandler.postDelayed(this, 5_000)
+            healthHandler.postDelayed(this, 1_000)
         }
     }
     @Volatile private var startInProgress = false
@@ -182,7 +182,7 @@ class GhaderVpnService : VpnService() {
                 .apply()
             updateNotification("نفق SOCKS5 للمتصفح فقط — IPv4 وIPv6")
             healthHandler.removeCallbacks(healthCheck)
-            healthHandler.postDelayed(healthCheck, 5_000)
+            healthHandler.postDelayed(healthCheck, 1_000)
         } catch (error: Throwable) {
             val message = error.message ?: error.javaClass.simpleName
             val preferences = getSharedPreferences("ghader_browser_settings", MODE_PRIVATE)
@@ -206,7 +206,7 @@ class GhaderVpnService : VpnService() {
                     .apply()
                 updateNotification("تعذّر تشغيل محرك SOCKS5 — مرور المتصفح محجوب داخل النفق")
                 healthHandler.removeCallbacks(healthCheck)
-                healthHandler.postDelayed(healthCheck, 5_000)
+                healthHandler.postDelayed(healthCheck, 1_000)
             } else {
                 preferences.edit()
                     .putBoolean("vpn_tunnel_active", false)
