@@ -24,8 +24,7 @@ const DIRECT_SETTINGS = { proxyType: "none" };
 let mode = "required";
 let profile = null;
 let nativePort = null;
-let originalNetworkPrediction = null;
-let originalPeerConnection = null;
+let originalPrivacyDefaults = null;
 
 function validProfile(value) {
   if (!value || typeof value !== "object") return false;
@@ -69,12 +68,26 @@ async function setBlackhole() {
 }
 
 async function capturePrivacyDefaults() {
+  const saved = await browser.storage.local.get("ghaderPrivacyDefaults");
+  const stored = saved.ghaderPrivacyDefaults;
+  if (stored &&
+      typeof stored.networkPredictionEnabled === "boolean" &&
+      typeof stored.peerConnectionEnabled === "boolean") {
+    originalPrivacyDefaults = stored;
+    return;
+  }
+
   const [network, peer] = await Promise.all([
     browser.privacy.network.networkPredictionEnabled.get({}),
     browser.privacy.network.peerConnectionEnabled.get({})
   ]);
-  originalNetworkPrediction = network.value;
-  originalPeerConnection = peer.value;
+  originalPrivacyDefaults = {
+    networkPredictionEnabled: network.value,
+    peerConnectionEnabled: peer.value
+  };
+  await browser.storage.local.set({
+    ghaderPrivacyDefaults: originalPrivacyDefaults
+  });
 }
 
 async function enforceProxyPrivacy() {
@@ -86,15 +99,15 @@ async function enforceProxyPrivacy() {
 }
 
 async function restorePrivacyDefaults() {
-  if (originalNetworkPrediction === null || originalPeerConnection === null) {
+  if (!originalPrivacyDefaults) {
     throw new Error("Privacy defaults were not captured");
   }
   await Promise.all([
     browser.privacy.network.networkPredictionEnabled.set({
-      value: originalNetworkPrediction
+      value: originalPrivacyDefaults.networkPredictionEnabled
     }),
     browser.privacy.network.peerConnectionEnabled.set({
-      value: originalPeerConnection
+      value: originalPrivacyDefaults.peerConnectionEnabled
     })
   ]);
 }
