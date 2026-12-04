@@ -29,9 +29,10 @@ References:
 
 ## Current repository facts
 
-- MainActivity is still the launcher and uses Android WebView.
-- GeckoViewEngineProbeActivity is a separate non-launcher probe.
-- GhaderVpnService already calls addAllowedApplication(packageName), installs dual-stack routes, and excludes the numeric SOCKS5 endpoint.
+- MainActivity remains the launcher and still renders pages with Android WebView; GeckoViewEngineProbeActivity is a separate non-launcher probe.
+- The MainActivity SOCKS5 selection flow is now connected to activateForVpn() and GhaderVpnService rather than installing the legacy WebView relay for normal proxy activation.
+- Startup clears any persisted active bit and waits for a fresh service health signal before allowing proxy-required browsing.
+- GhaderVpnService calls addAllowedApplication(packageName), installs dual-stack routes, and excludes the numeric SOCKS5 endpoint.
 - VpnRoutePlannerTest checks exact endpoint exclusion and route coverage for both IP families.
 - Socks5ProtocolTest checks SOCKS5 authentication negotiation, remote-domain ATYP, and failure cases.
 - The JavaScript extension tests validate policy state only; they do not prove GeckoView networking or fail-closed behavior.
@@ -39,9 +40,9 @@ References:
 
 ## Required implementation sequence
 
-1. Keep the launcher and existing stable WebView path intact while building a new GeckoView browser activity using the existing professional browser controls.
-2. Connect saved encrypted SOCKS5 profiles to the per-app VPN service; do not send credentials to a WebExtension or log them.
-3. On startup in proxy-required mode, do not load any web page until Android VPN permission is granted, the TUN is established, and the Hev engine reports healthy.
+1. Build the GeckoView browser activity using the existing professional browser controls, then migrate the launcher only after engine/network acceptance.
+2. The saved encrypted SOCKS5 profile is now connected to the per-app VPN service; keep credentials out of WebExtension messages and logs.
+3. The app now clears stale persisted VPN-active state and waits for a fresh service health signal before allowing proxy-required browsing. Verify this lifecycle on device.
 4. In direct mode, start browsing only after the user explicitly selects direct mode and the VPN has been stopped.
 5. Move tabs, navigation, history, bookmarks, downloads and clear-data behavior to GeckoView APIs. Block downloads until they can use the same protected app route.
 6. Implement profile separation and private-session lifecycle; do not claim isolation until storage/cookie/cache separation and Quick Wipe are tested.
