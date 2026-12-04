@@ -78,6 +78,9 @@ class MainActivity : Activity() {
                     toast("تعذّر تشغيل البروكسي المحفوظ؛ تم منع فتح المواقع باتصال مباشر")
                 }
             }
+        } else if (ProxyProfiles.isRequired(this)) {
+            proxyRequiredButUnavailable = true
+            toast("البروكسي مطلوب لكن ملفه غير متاح. افتح مدير البروكسي لإصلاحه أو فصله.")
         } else {
             addTab(HOME)
         }
