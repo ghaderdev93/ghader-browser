@@ -27,6 +27,14 @@ The engine and toolchain versions are pinned intentionally. Do not use floating/
 - Uses the Android per-app `VpnService` and Hev native SOCKS5 tunnel as a separate routing layer.
 - Adds Android unit tests, lint, and an arm64 debug APK CI build.
 
+## Latest CI evidence
+
+- Workflow run: [Ghader GeckoView Browser Build #47416865771](https://github.com/ghaderdev93/ghader-browser/actions/runs/47416865771)
+- Result: successful on 2026-12-04; unit tests, Android lint, and `:app:assembleDebug` completed successfully.
+- Uploaded engineering artifact: [ghader-browser-geckoview-debug](https://github.com/ghaderdev93/ghader-browser/actions/runs/47416865771/artifacts/15883578744)
+- Artifact ZIP SHA-256: `3c018390a4857cb361fec91bba6daac44a9905a3b45d8e03eda78f8277ed0840`
+- Artifact retention expires 2026-12-11. This is an unsigned/debug engineering APK artifact, not a production release or a Cromite build.
+
 ## What remains incomplete and is NOT production-accepted
 
 The GeckoView launcher migration is implemented in source, but the browser is still an engineering build, not a production-ready release.
