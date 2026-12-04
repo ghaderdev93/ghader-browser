@@ -545,7 +545,12 @@ class MainActivity : Activity() {
                 }
                 val profile = ProxyProfile(name.text.toString().trim().ifBlank { "$scheme $h:$p" },
                     h, p, scheme, username.text.toString(), password.text.toString())
-                ProxyProfiles.save(this, profile)
+                try {
+                    ProxyProfiles.save(this, profile)
+                } catch (error: IllegalArgumentException) {
+                    toast(error.message ?: "أوقف VPN قبل تعديل ملف البروكسي النشط")
+                    return@setOnClickListener
+                }
                 proxyRequiredButUnavailable = true
                 ProxyProfiles.activate(this, profile) { error ->
                     if (error == null) {
