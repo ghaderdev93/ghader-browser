@@ -12,18 +12,23 @@ internal object ProxyProtocol {
             val port = value.substring(close + 2).toIntOrNull()
                 ?: throw IllegalArgumentException("Invalid CONNECT port")
             require(port in 1..65535) { "Invalid CONNECT port" }
-            return value.substring(1, close) to port
+            val host = value.substring(1, close)
+            require(host.contains(':') && host.all { it.isLetterOrDigit() || it == ':' || it == '.' }) { "Invalid IPv6 CONNECT host" }
+            return host to port
         }
         val colon = value.lastIndexOf(':')
         require(colon > 0 && value.indexOf(':') == colon) { "Invalid CONNECT target" }
         val port = value.substring(colon + 1).toIntOrNull()
             ?: throw IllegalArgumentException("Invalid CONNECT port")
         require(port in 1..65535) { "Invalid CONNECT port" }
-        return value.substring(0, colon) to port
+        val host = value.substring(0, colon)
+        require(host.isNotBlank() && host.all { it.isLetterOrDigit() || it == '.' || it == '-' || it == '_' }) { "Invalid CONNECT host" }
+        return host to port
     }
 
     fun formatAuthority(host: String, port: Int): String {
         require(port in 1..65535) { "Invalid CONNECT port" }
+        require(host.isNotBlank() && host.none { it.isWhitespace() || it.isISOControl() || it == '/' || it == '\\\\' || it == '@' || it == '?' || it == '#' }) { "Invalid CONNECT host" }
         val formattedHost = if (host.contains(':') && !host.startsWith("[")) "[$host]" else host
         return "$formattedHost:$port"
     }
