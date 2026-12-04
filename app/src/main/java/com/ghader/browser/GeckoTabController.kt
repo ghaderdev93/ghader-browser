@@ -41,6 +41,12 @@ internal class GeckoTabController(
 
     fun createTab(initialUrl: String? = null, select: Boolean = true): Tab {
         check(!destroyed) { "GeckoTabController has been destroyed" }
+        // Reject invalid initial destinations before allocating/opening a session.
+        // This avoids leaving an unmanaged blank tab after a failed first navigation.
+        val firstUrl = initialUrl?.trim()
+        require(firstUrl.isNullOrEmpty() || GeckoNavigationPolicy.isAllowed(firstUrl)) {
+            "Initial tab URL is blocked by Ghader navigation policy"
+        }
 
         val session = GeckoSession()
         val tab = Tab(id = nextId++, session = session)
@@ -88,8 +94,10 @@ internal class GeckoTabController(
             attach(tab)
         }
 
-        if (!initialUrl.isNullOrBlank()) {
-            navigate(initialUrl, tab.id)
+        if (!firstUrl.isNullOrEmpty()) {
+            check(navigate(firstUrl, tab.id)) {
+                "Validated initial tab URL could not be loaded"
+            }
         }
         onTabMetadataChanged?.invoke(tab)
         return tab
