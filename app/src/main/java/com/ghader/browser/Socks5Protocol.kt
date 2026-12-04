@@ -37,7 +37,7 @@ internal object Socks5Protocol {
         val user = username.toByteArray(StandardCharsets.UTF_8)
         val pass = password.toByteArray(StandardCharsets.UTF_8)
         if (hasCredentials) {
-            require(user.size in 1..255 && pass.size <= 255) { "SOCKS5 credentials length invalid" }
+            require(user.size in 1..255 && pass.size in 1..255) { "SOCKS5 credentials length invalid" }
         }
 
         output.write(byteArrayOf(5, 1, if (hasCredentials) 2 else 0))
