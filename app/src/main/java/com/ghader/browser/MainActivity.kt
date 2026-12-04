@@ -6,6 +6,7 @@ import android.app.DownloadManager
 import android.content.Context
 import android.graphics.Color
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.Environment
 import android.view.Gravity
@@ -13,7 +14,10 @@ import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.webkit.CookieManager
 import android.webkit.DownloadListener
+import android.webkit.SafeBrowsingResponse
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Button
@@ -45,6 +49,7 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        WebView.setWebContentsDebuggingEnabled(false)
         CookieManager.getInstance().setAcceptCookie(true)
         buildInterface()
         addTab(HOME)
@@ -85,8 +90,7 @@ class MainActivity : Activity() {
             }
         }
         addressRow.addView(address, LinearLayout.LayoutParams(0, 48, 1f))
-        val go = button("اذهب") { navigate(address.text.toString()) }
-        addressRow.addView(go, LinearLayout.LayoutParams(64, 48))
+        addressRow.addView(button("اذهب") { navigate(address.text.toString()) }, LinearLayout.LayoutParams(64, 48))
         header.addView(addressRow)
         progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
             max = 100
@@ -129,18 +133,38 @@ class MainActivity : Activity() {
 
     private fun addTab(url: String) {
         val web = WebView(this)
-        web.settings.javaScriptEnabled = true
-        web.settings.domStorageEnabled = true
-        web.settings.loadsImagesAutomatically = true
-        web.settings.javaScriptCanOpenWindowsAutomatically = false
-        web.settings.setSupportMultipleWindows(false)
-        web.settings.userAgentString = web.settings.userAgentString
+        web.settings.apply {
+            javaScriptEnabled = true
+            domStorageEnabled = true
+            loadsImagesAutomatically = true
+            javaScriptCanOpenWindowsAutomatically = false
+            setSupportMultipleWindows(false)
+            allowFileAccess = false
+            allowContentAccess = false
+            allowFileAccessFromFileURLs = false
+            allowUniversalAccessFromFileURLs = false
+            mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) safeBrowsingEnabled = true
+        }
+        CookieManager.getInstance().setAcceptThirdPartyCookies(web, false)
+
         web.webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                val target = request.url
+                if (!request.isForMainFrame) return false
+                if (target.scheme != "https") {
+                    Toast.makeText(this@MainActivity, "تم حظر اتصال غير مشفر أو رابط خارجي", Toast.LENGTH_SHORT).show()
+                    return true
+                }
+                return false
+            }
+
             override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
                 progress.visibility = View.VISIBLE
                 progress.progress = 5
                 address.setText(url ?: "")
             }
+
             override fun onPageFinished(view: WebView, url: String?) {
                 progress.visibility = View.GONE
                 val tab = tabs.firstOrNull { it.web === view }
@@ -161,9 +185,14 @@ class MainActivity : Activity() {
                 tabs.firstOrNull { it.web === view }?.title = title ?: "علامة تبويب"
             }
         }
-        web.setDownloadListener(DownloadListener { downloadUrl, userAgent, contentDisposition, mimeType, _ ->
+        web.setDownloadListener(DownloadListener { downloadUrl, userAgent, _, mimeType, _ ->
+            val downloadUri = runCatching { Uri.parse(downloadUrl) }.getOrNull()
+            if (downloadUri?.scheme != "https") {
+                Toast.makeText(this, "تم حظر تنزيل غير مشفر", Toast.LENGTH_SHORT).show()
+                return@DownloadListener
+            }
             try {
-                val request = DownloadManager.Request(Uri.parse(downloadUrl))
+                val request = DownloadManager.Request(downloadUri)
                     .setMimeType(mimeType)
                     .addRequestHeader("User-Agent", userAgent)
                     .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
@@ -193,9 +222,18 @@ class MainActivity : Activity() {
         val value = input.trim()
         if (value.isEmpty()) return
         val target = when {
-            value.startsWith("https://") || value.startsWith("http://") -> value
+            value.startsWith("https://", ignoreCase = true) -> value
+            value.startsWith("http://", ignoreCase = true) -> {
+                Toast.makeText(this, "المتصفح يسمح حالياً باتصالات HTTPS فقط", Toast.LENGTH_LONG).show()
+                return
+            }
             value.contains(" ") || !value.contains(".") -> "https://www.google.com/search?q=" + Uri.encode(value)
             else -> "https://$value"
+        }
+        val uri = runCatching { Uri.parse(target) }.getOrNull()
+        if (uri?.scheme != "https" || uri.host.isNullOrBlank()) {
+            Toast.makeText(this, "عنوان الموقع غير صالح", Toast.LENGTH_SHORT).show()
+            return
         }
         current()?.web?.loadUrl(target) ?: addTab(target)
     }
