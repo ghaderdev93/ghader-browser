@@ -3,8 +3,6 @@ package com.ghader.browser
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
 import java.io.Closeable
-import java.io.DataInputStream
-import java.io.DataOutputStream
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
@@ -61,7 +59,7 @@ internal class LocalProxyRelay(private val profile: ProxyProfile) : Closeable {
             upstream.tcpNoDelay = true
             upstream.soTimeout = 30_000
             when (profile.type) {
-                "SOCKS5" -> socksConnect(upstream, target.first, target.second)
+                "SOCKS5" -> Socks5Protocol.connect(upstream.getInputStream(), upstream.getOutputStream(), target.first, target.second, profile.username, profile.password)
                 else -> httpConnect(upstream, target.first, target.second)
             }
             output.write("HTTP/1.1 200 Connection Established\r\nProxy-Agent: GhaderBrowser\r\n\r\n".toByteArray(StandardCharsets.ISO_8859_1))
@@ -127,46 +125,6 @@ internal class LocalProxyRelay(private val profile: ProxyProfile) : Closeable {
         if (!Regex("^HTTP/1\\.[01] 200(?:\\s|$)").containsMatchIn(status)) {
             throw IllegalStateException("Upstream proxy rejected CONNECT: $status")
         }
-    }
-
-    private fun socksConnect(socket: Socket, host: String, port: Int) {
-        val input = DataInputStream(socket.getInputStream())
-        val output = DataOutputStream(socket.getOutputStream())
-        val hasAuth = profile.username.isNotEmpty()
-        output.write(byteArrayOf(5, 1, if (hasAuth) 2 else 0))
-        output.flush()
-        val version = input.readUnsignedByte()
-        val method = input.readUnsignedByte()
-        if (version != 5 || method == 255) throw IllegalStateException("SOCKS5 authentication method rejected")
-        if (method == 2) {
-            val user = profile.username.toByteArray(StandardCharsets.UTF_8)
-            val pass = profile.password.toByteArray(StandardCharsets.UTF_8)
-            require(user.size in 1..255 && pass.size <= 255) { "SOCKS5 credentials length invalid" }
-            output.writeByte(1); output.writeByte(user.size); output.write(user)
-            output.writeByte(pass.size); output.write(pass); output.flush()
-            if (input.readUnsignedByte() != 1 || input.readUnsignedByte() != 0) {
-                throw IllegalStateException("SOCKS5 username/password authentication failed")
-            }
-        } else if (method != 0 || hasAuth) {
-            throw IllegalStateException("SOCKS5 server did not accept requested authentication")
-        }
-        val hostBytes = host.toByteArray(StandardCharsets.UTF_8)
-        require(hostBytes.size in 1..255) { "Destination host is too long" }
-        output.writeByte(5); output.writeByte(1); output.writeByte(0)
-        output.writeByte(3); output.writeByte(hostBytes.size); output.write(hostBytes)
-        output.writeShort(port); output.flush()
-        val replyVersion = input.readUnsignedByte()
-        val reply = input.readUnsignedByte()
-        input.readUnsignedByte()
-        val addressType = input.readUnsignedByte()
-        when (addressType) {
-            1 -> skipFully(input, 4)
-            3 -> skipFully(input, input.readUnsignedByte())
-            4 -> skipFully(input, 16)
-            else -> throw IllegalStateException("Invalid SOCKS5 address response")
-        }
-        input.readUnsignedShort()
-        if (replyVersion != 5 || reply != 0) throw IllegalStateException("SOCKS5 CONNECT failed with code $reply")
     }
 
     private fun tunnel(client: Socket, upstream: Socket) {
