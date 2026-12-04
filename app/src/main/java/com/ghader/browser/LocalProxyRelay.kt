@@ -2,7 +2,6 @@ package com.ghader.browser
 
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
-import java.io.ByteArrayOutputStream
 import java.io.Closeable
 import java.io.DataInputStream
 import java.io.DataOutputStream
@@ -56,7 +55,7 @@ internal class LocalProxyRelay(private val profile: ProxyProfile) : Closeable {
                 output.flush()
                 return
             }
-            val target = parseAuthority(parts[1])
+            val target = ProxyProtocol.parseAuthority(parts[1])
             upstream = connectUpstream()
             activeSockets.add(upstream)
             upstream.tcpNoDelay = true
@@ -70,7 +69,6 @@ internal class LocalProxyRelay(private val profile: ProxyProfile) : Closeable {
             client.soTimeout = 0
             upstream.soTimeout = 0
             tunnel(client, upstream)
-            upstream = null
         } catch (_: Exception) {
             runCatching {
                 val out = BufferedOutputStream(client.getOutputStream())
@@ -200,36 +198,7 @@ internal class LocalProxyRelay(private val profile: ProxyProfile) : Closeable {
         }
     }
 
-    private fun parseAuthority(value: String): Pair<String, Int> {
-        if (value.startsWith("[")) {
-            val close = value.indexOf(']')
-            require(close > 0 && value.getOrNull(close + 1) == ':') { "Invalid IPv6 CONNECT target" }
-            return value.substring(1, close) to (value.substring(close + 2).toIntOrNull() ?: 443)
-        }
-        val colon = value.lastIndexOf(':')
-        require(colon > 0) { "Invalid CONNECT target" }
-        return value.substring(0, colon) to (value.substring(colon + 1).toIntOrNull() ?: 443)
-    }
-
-    private fun readHeader(input: java.io.InputStream): ByteArray? {
-        val out = ByteArrayOutputStream()
-        var matched = 0
-        while (out.size() < 65_536) {
-            val value = input.read()
-            if (value < 0) return if (out.size() == 0) null else throw IllegalStateException("Truncated HTTP header")
-            out.write(value)
-            matched = when {
-                matched == 0 && value == 13 -> 1
-                matched == 1 && value == 10 -> 2
-                matched == 2 && value == 13 -> 3
-                matched == 3 && value == 10 -> 4
-                value == 13 -> 1
-                else -> 0
-            }
-            if (matched == 4) return out.toByteArray()
-        }
-        throw IllegalStateException("HTTP header too large")
-    }
+    private fun readHeader(input: java.io.InputStream): ByteArray? = ProxyProtocol.readHeader(input)
 
     override fun close() {
         if (closed) return
