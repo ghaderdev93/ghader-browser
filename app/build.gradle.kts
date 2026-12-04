@@ -59,8 +59,8 @@ dependencies {
     implementation(files(hevTunnelAar))
     implementation("androidx.webkit:webkit:1.12.1")
     // GeckoView is a prebuilt Android browser-engine library from Mozilla Maven.
-    // Keep this pinned to a specific stable release; update only after security review.
-    implementation("org.mozilla.geckoview:geckoview:161.0.20261130185826")
+    // GeckoView 140 is a temporary compatibility pin for the current AGP 8.7.3 / compileSdk 35 probe; re-evaluate security updates before production.
+    implementation("org.mozilla.geckoview:geckoview:140.0.20250707120347")
     testImplementation("junit:junit:4.13.2")
 }
 
