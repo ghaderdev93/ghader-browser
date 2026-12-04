@@ -58,9 +58,11 @@ val downloadHevTunnelAar by tasks.registering {
 dependencies {
     implementation(files(hevTunnelAar))
     implementation("androidx.webkit:webkit:1.12.1")
+    // GeckoView is a prebuilt Android browser-engine library from Mozilla Maven.
+    // Keep this pinned to a specific stable release; update only after security review.
+    implementation("org.mozilla.geckoview:geckoview-stable:161.0.20261130185826")
     testImplementation("junit:junit:4.13.2")
 }
-
 
 tasks.named("preBuild").configure {
     dependsOn(downloadHevTunnelAar)
