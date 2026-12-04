@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
   "name": "Ghader Proxy Controller",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Built-in, fail-closed SOCKS5 routing controller for Ghader Browser.",
   "browser_specific_settings": {
     "gecko": {
@@ -12,6 +12,7 @@
   "permissions": [
     "proxy",
     "privacy",
+    "storage",
     "nativeMessaging",
     "geckoViewAddons",
     "<all_urls>"
