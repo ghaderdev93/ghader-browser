@@ -501,6 +501,10 @@ class MainActivity : Activity() {
                                 java.util.TimeZone.getTimeZone(tz).getOffset(System.currentTimeMillis()) ==
                                     java.util.TimeZone.getDefault().getOffset(System.currentTimeMillis())
                             }.getOrDefault(false)
+                            val connection = data.optJSONObject("connection")
+                            val isp = connection?.optString("isp", "غير متاح") ?: "غير متاح"
+                            val organization = connection?.optString("org", "غير متاح") ?: "غير متاح"
+                            val asn = connection?.optString("asn", "غير متاح") ?: "غير متاح"
                             val security = data.optJSONObject("security")
                             val flags = mutableListOf<String>()
                             if (security?.optBoolean("proxy", false) == true) flags.add("عنوان مصنّف كبروكسي")
