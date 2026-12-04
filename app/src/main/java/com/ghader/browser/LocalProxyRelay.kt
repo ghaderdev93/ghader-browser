@@ -116,7 +116,8 @@ internal class LocalProxyRelay(private val profile: ProxyProfile) : Closeable {
             )
             "Proxy-Authorization: Basic $token\r\n"
         } else ""
-        val request = "CONNECT $host:$port HTTP/1.1\r\nHost: $host:$port\r\n${auth}Proxy-Connection: Keep-Alive\r\n\r\n"
+        val authority = ProxyProtocol.formatAuthority(host, port)
+        val request = "CONNECT $authority HTTP/1.1\r\nHost: $authority\r\n${auth}Proxy-Connection: Keep-Alive\r\n\r\n"
         out.write(request.toByteArray(StandardCharsets.ISO_8859_1))
         out.flush()
         val response = readHeader(socket.getInputStream())
