@@ -47,3 +47,39 @@ jobs:
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 7
+
+  audit-cromite-upstream:
+    name: Audit Cromite Android release metadata
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Verify latest upstream release metadata
+        shell: bash
+        run: |
+          set -euo pipefail
+          release="$(curl --fail --silent --show-error -H 'Accept: application/vnd.github+json' https://api.github.com/repos/uazo/cromite/releases/latest)"
+          tag="$(jq -r '.tag_name' <<< "$release")"
+          commit="${tag##*-}"
+          version="${tag#v}"
+          version="${version%-*}"
+          [[ -n "$tag" && "$tag" != null ]]
+          [[ "$commit" =~ ^[0-9a-f]{40}$ ]]
+          asset="$(jq -c '[.assets[] | select(.name == "arm64_ChromePublic.apk")][0] // empty' <<< "$release")"
+          [[ -n "$asset" ]]
+          digest="$(jq -r '.digest // empty' <<< "$asset")"
+          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+          release_marker="$(curl --fail --silent --show-error "https://raw.githubusercontent.com/uazo/cromite/$commit/build/RELEASE")"
+          [[ "$release_marker" == "$version" ]]
+          patch_list="$(curl --fail --silent --show-error "https://raw.githubusercontent.com/uazo/cromite/$commit/build/cromite_patches_list.txt")"
+          [[ -n "$patch_list" ]]
+          {
+            echo "## Cromite upstream metadata"
+            echo
+            echo "- Release: [$tag]($(jq -r '.html_url' <<< "$release"))"
+            echo "- Immutable Cromite commit: `$commit`"
+            echo "- Chromium release marker: `$release_marker`"
+            echo "- Android ARM64 asset digest: `$digest`"
+            echo "- Ordered patch list: present"
+            echo
+            echo "**Scope:** metadata integrity only. This does not prove the Chromium base is current or secure, verify Docker provenance, or test Ghader integration."
+          } >> "$GITHUB_STEP_SUMMARY"
