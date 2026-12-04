@@ -2,64 +2,62 @@
 
 ## Finding
 
-GeckoView does not expose a first-class public Android API for setting a proxy directly on the runtime. However, Mozilla documents an official GeckoView WebExtension integration path: a built-in extension can be packaged in the APK, installed with `WebExtensionController.ensureBuiltIn`, and connected to native app code through `WebExtension.MessageDelegate`.
+GeckoView does not expose a first-class public Android API for setting a proxy directly on the runtime. A built-in WebExtension can be packaged in the APK and connected to native app code through GeckoView's WebExtension integration.
 
-The Firefox WebExtensions proxy API supports per-request SOCKS5 routing. A `proxy.ProxyInfo` can specify `type: "socks"`, host, port, username, password and `proxyDNS: true`. Firefox for Android documents full support for the proxy API from version 146. GeckoView 161 is newer, but this must still be verified inside the exact GeckoView build used by Ghader.
+Mozilla's WebExtensions proxy API describes SOCKS5 fields including host, port, username, password and `proxyDNS: true`. However, this API must **not** currently be treated as a proven fail-closed transport for Ghader.
+
+A relevant Mozilla issue, [Bug 2028103](https://bugzilla.mozilla.org/show_bug.cgi?id=2028103), remains open and documents proxy fallback after an extension-selected proxy fails. The discussion also questions whether returning `null` or an array ending in `null` actually aborts a request; the browser networking implementation may interpret it as direct. Therefore, the prototype's `[proxy, null]` return value is not sufficient evidence that Ghader can guarantee no direct fallback.
 
 Sources:
 - https://mozilla.github.io/geckoview/consumer/docs/web-extensions
 - https://mozilla.github.io/geckoview/javadoc/mozilla-central/org/mozilla/geckoview/WebExtensionController.html
 - https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/API/proxy/ProxyInfo
 - https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/API/proxy/onRequest
-- https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/API/proxy
+- https://bugzilla.mozilla.org/show_bug.cgi?id=2028103
 
-## Proposed SOCKS5 route
+## Current extension prototype
 
-The current prototype packages a built-in extension under `app/src/main/assets/ghader_proxy/`.
+The prototype under `app/src/main/assets/ghader_proxy/`:
+- Implements a SOCKS5 proxy decision listener.
+- Passes host, port, optional credentials and remote-DNS preference.
+- Starts with a loopback proxy endpoint and restores that policy after invalid configuration or native bridge disconnect.
+- Disables WebRTC peer connections and speculative network prediction while proxy mode is requested.
+- Keeps the profile credentials in extension memory rather than extension storage.
 
-- The extension handles browser proxy decisions using `browser.proxy.onRequest`.
-- It returns a SOCKS5 ProxyInfo containing the endpoint, optional username/password, and `proxyDNS: true`.
-- The trailing `null` in the returned proxy list explicitly prevents failover to the browser's default proxy.
-- The app passes the active profile to the extension over GeckoView native messaging. The profile is read from Keystore-backed encrypted storage; the extension keeps credentials in memory only and does not write them to extension storage or logs.
-- Required mode starts with a loopback blackhole proxy. If the native messaging port disconnects or the profile is invalid, the extension returns to blocked mode.
-- In proxy-required mode, the extension also disables WebRTC peer connections and speculative network prediction/DNS pre-resolution through the WebExtensions privacy API. It captures and restores the previous settings only when the user explicitly selects normal mode.
-- Normal mode is an explicit user-selected mode and is configured separately.
+The automated Node tests exercise the extension's JavaScript policy and native-message state transitions only. They do **not** execute GeckoView's real network stack, authenticate against a real SOCKS5 server, capture DNS, or prove that a failed proxy cannot fall back to direct networking.
 
-This route may eliminate the need for the local HTTP CONNECT relay for SOCKS5. It is still a prototype: the extension APIs, credential negotiation, proxy DNS behavior, and fail-closed behavior must be verified in GeckoView 161 on a physical Android device before relying on them.
+## Safer candidate architecture to validate
 
-Important: `webRequest.onAuthRequired` is not used for SOCKS5 credentials; Mozilla documents that it is only called for HTTP/HTTPS proxy authentication, not SOCKS proxy authentication.
+The repository also contains `GhaderVpnService`, which uses Android `VpnService` with `addAllowedApplication(packageName)` and the Hev SOCKS5 tunnel engine. This is a candidate for routing all traffic belonging to the Ghader app package through a TUN while leaving unrelated Android apps outside that VPN. It is not yet certified: upstream socket protection, route exclusions, DNS mapping, UDP behavior, process death, and fail-closed behavior still require device-level testing. Do not mix this per-app VPN route with WebExtension proxy routing until their interaction is explicitly designed and tested.
 
 ## Audit of the current Ghader baseline
 
 - `MainActivity` is still the launcher and uses Android WebView. The GeckoView activity is an isolated, non-launcher probe.
-- `GhaderVpnService` installs default IPv4 and IPv6 TUN routes. It routes traffic from the device, not only Ghader Browser. It must not be presented or used as the requested browser-only proxy mode.
-- `LocalProxyRelay` binds to loopback, but currently accepts HTTP `CONNECT` only and returns 501 for other methods. Plain HTTP proxy requests are not supported by this legacy WebView relay.
-- MainActivity blocks DownloadManager downloads while proxy-required mode is enabled because Android DownloadManager does not inherit the WebView proxy route. This is safer than silently downloading outside the proxy, but downloads need a browser-owned proxied implementation before production.
+- The existing WebView proxy manager uses `ProxyController` and a local relay; that path does not automatically configure GeckoView.
+- `LocalProxyRelay` currently accepts HTTP CONNECT only and returns 501 for other methods.
+- MainActivity blocks Android DownloadManager downloads while proxy-required mode is enabled because DownloadManager does not inherit the browser's proxy route.
 
 ## Required acceptance tests
 
-1. Confirm `proxy.onRequest` runs in the exact GeckoView 161 Android build and that the built-in extension's `proxy` permission is honored.
+1. Confirm GeckoView 161 launches reliably on a physical Android ARM64 device.
 2. Confirm SOCKS5 RFC 1929 username/password authentication with valid and invalid credentials.
-3. Capture DNS traffic and prove that remote names are sent to the SOCKS server (domain-name ATYP) and not resolved locally.
+3. Capture DNS traffic and prove remote names are resolved by the SOCKS server rather than locally.
 4. Prove that proxy failure, timeout, invalid credentials, native bridge disconnect, extension restart and app process death never fall back to direct networking.
-5. Verify that WebRTC peer connections and speculative DNS pre-resolution are disabled in proxy mode, then test QUIC/UDP, WebSockets, workers, service workers, redirects, subresources, IPv4 and IPv6. Disable or block any traffic type that cannot be safely proxied.
-6. Verify downloads use the same browser proxy route or are blocked while proxy-required mode is enabled.
+5. Test QUIC/UDP, WebRTC, WebSockets, workers, service workers, redirects, subresources, IPv4 and IPv6. Disable or block any traffic type that cannot be safely routed.
+6. Verify downloads use the same protected route or are blocked while proxy-required mode is enabled.
 7. Verify normal mode only becomes direct after explicit user selection.
-8. Verify unrelated device apps remain unaffected; do not use the device-wide `GhaderVpnService` for browser-only mode.
+8. Verify unrelated device apps remain unaffected by Ghader's per-app VPN.
 9. Verify separate persistent/private profile storage and reliable Quick Wipe.
 
 ## Stop conditions
 
-Reject GeckoView as Ghader's production engine if:
-- the built-in extension proxy API is unavailable or unreliable in the pinned GeckoView build;
+Do not release a proxy-required production mode if:
 - SOCKS5 authentication or remote DNS cannot be proven on device;
 - any direct fallback or DNS leak is observed;
-- WebRTC/UDP or another browser-owned path can bypass the proxy and cannot be disabled safely;
-- GeckoView runtime traffic cannot be isolated from unrelated device traffic;
+- UDP/WebRTC or another browser-owned path can bypass the proxy and cannot be disabled safely;
+- the VPN engine cannot protect its upstream sockets and retain its routes during failure;
 - private browsing/profile storage cannot be reliably separated and wiped.
 
 ## Current status
 
-The GeckoView engine probe remains isolated and non-launcher. The existing launcher remains the WebView baseline. No production proxy support is claimed.
-
-The build branch now pins GeckoView `161.0.20261130185826`, AGP 9.3.1, Gradle 9.5.0, JDK 17 and Android API 37.0. AGP 9 uses built-in Kotlin, so the external `org.jetbrains.kotlin.android` plugin remains removed. The Kotlin Gradle Plugin runtime is explicitly pinned to 2.4.21 to match current Kotlin metadata. GitHub Actions is checking the updated build and proxy extension. Physical-device acceptance tests remain mandatory.
+The GeckoView engine probe remains isolated and non-launcher. The production launcher is still the WebView baseline. No production GeckoView proxy support is claimed. The current CI checks extension policy transitions and builds the probe APK; physical-device acceptance remains mandatory.
