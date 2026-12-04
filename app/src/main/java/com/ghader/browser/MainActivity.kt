@@ -55,7 +55,7 @@ class MainActivity : Activity() {
     private lateinit var tabCount: TextView
 
     companion object {
-        private const val HOME = "https://duckduckgo.com"
+        private const val HOME = "https://www.google.com"
         private const val HISTORY = "history"
         private const val BOOKMARKS = "bookmarks"
         private const val PREFS = "ghader_browser_settings"
@@ -147,7 +147,7 @@ class MainActivity : Activity() {
         }
         searchCard.addView(searchBrand, LinearLayout.LayoutParams(dp(38), dp(38)))
         address = EditText(this).apply {
-            hint = "ابحث عبر Ghader Search أو اكتب عنواناً"
+            hint = "ابحث في Google أو اكتب عنوان الموقع"
             textSize = 14f
             setSingleLine(true)
             setTextColor(NAVY)
