@@ -831,6 +831,10 @@ class MainActivity : Activity() {
     }
 
     private fun showHistory() {
+        if (privateBrowsingEnabled) {
+            toast("سجل التصفح غير متاح أثناء التصفح الخاص")
+            return
+        }
         val items = readList(HISTORY).asReversed()
         if (items.isEmpty()) { toast("السجل فارغ"); return }
         val rows = items.map { it.substringAfter("|") + "\n" + it.substringBefore("|") }.toTypedArray()
