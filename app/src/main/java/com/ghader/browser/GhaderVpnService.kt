@@ -17,6 +17,7 @@ import android.os.Looper
 import android.os.ParcelFileDescriptor
 import hev.htproxy.TProxyService
 import java.io.File
+import java.io.FileOutputStream
 import java.net.InetSocketAddress
 import java.net.Socket
 
@@ -65,6 +66,7 @@ class GhaderVpnService : VpnService() {
 
     override fun onCreate() {
         super.onCreate()
+        clearStaleConfigFiles()
         createNotificationChannel()
     }
 
@@ -145,12 +147,22 @@ class GhaderVpnService : VpnService() {
                 .putBoolean("vpn_tunnel_present", true)
                 .apply()
 
-            // The native engine needs a YAML file. Create it with MODE_PRIVATE so
-            // proxy credentials are readable only by this app's Linux UID.
-            // openFileOutput writes under filesDir; keep the native path identical.
-            val config = File(filesDir, "ghader-hev-socks5.yml")
+            // The native engine needs a YAML file containing proxy credentials.
+            // Keep it in the app-private cache, restrict permissions to this UID,
+            // and remove stale copies on service creation and every stop/failure.
+            val config = File(cacheDir, "ghader-hev-socks5.yml")
+            if (config.exists() && !config.delete()) {
+                throw IllegalStateException("تعذّر تنظيف إعداد VPN قديم")
+            }
+            if (!config.createNewFile()) {
+                throw IllegalStateException("تعذّر إنشاء إعداد VPN المؤقت")
+            }
+            check(config.setReadable(false, false) && config.setWritable(false, false) &&
+                config.setReadable(true, true) && config.setWritable(true, true)) {
+                "تعذّر تقييد صلاحيات ملف إعداد VPN"
+            }
             configFile = config
-            openFileOutput(config.name, MODE_PRIVATE).bufferedWriter(Charsets.UTF_8).use {
+            FileOutputStream(config).bufferedWriter(Charsets.UTF_8).use {
                 it.write(buildConfig(profile))
             }
 
@@ -175,6 +187,15 @@ class GhaderVpnService : VpnService() {
                 .apply()
             stopTunnel()
             stopSelf()
+        }
+    }
+
+    private fun clearStaleConfigFiles() {
+        listOf(
+            File(cacheDir, "ghader-hev-socks5.yml"),
+            File(filesDir, "ghader-hev-socks5.yml")
+        ).forEach { stale ->
+            if (stale.exists()) runCatching { stale.delete() }
         }
     }
 
@@ -274,6 +295,7 @@ class GhaderVpnService : VpnService() {
         // Remove the temporary plaintext config (which contains SOCKS credentials)
         // after the native engine has been stopped and its TUN descriptor closed.
         runCatching { configFile?.delete() }
+        runCatching { File(filesDir, "ghader-hev-socks5.yml").delete() }
         configFile = null
         isActive = false
         getSharedPreferences("ghader_browser_settings", MODE_PRIVATE).edit()
