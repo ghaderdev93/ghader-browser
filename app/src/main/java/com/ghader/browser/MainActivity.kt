@@ -386,7 +386,7 @@ class MainActivity : Activity() {
             "${p.name}  •  ${p.type}  •  ${p.host}:${p.port}  •  $auth"
         }.toMutableList()
         rows.add("＋ إضافة بروكسي جديد")
-        rows.add("🛡 تشغيل نفق VPN عبر SOCKS5 (حركة الجهاز)")
+        rows.add("🛡 تشغيل نفق VPN عبر SOCKS5 (التطبيقات الأخرى)")
         rows.add("⏹ إيقاف نفق VPN")
         rows.add("📊 حالة نفق VPN")
         rows.add("⚙ إعدادات Always-on / Block في Android")
