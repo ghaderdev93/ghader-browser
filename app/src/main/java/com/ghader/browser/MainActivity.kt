@@ -545,7 +545,7 @@ class MainActivity : Activity() {
         val host = field("IP أو Host")
         val port = field("Port", android.text.InputType.TYPE_CLASS_NUMBER)
         val type = Spinner(this).apply {
-            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, listOf("HTTP", "HTTPS", "SOCKS5"))
+            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, listOf("SOCKS5", "HTTPS", "HTTP"))
         }
         panel.addView(type)
         val username = field("اسم المستخدم (اختياري)")
