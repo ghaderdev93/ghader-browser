@@ -1,3 +1,7 @@
+import java.io.File
+import java.net.URL
+import java.security.MessageDigest
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -33,15 +37,16 @@ val downloadHevTunnelAar by tasks.registering {
         if (!target.exists()) {
             target.parentFile.mkdirs()
             val partial = File(target.parentFile, target.name + ".part")
-            val url = java.net.URL("https://github.com/heiher/hev-socks5-tunnel/releases/download/2.20.0/hev-socks5-tunnel.aar")
-            url.openConnection().apply {
-                connectTimeout = 20_000
-                readTimeout = 90_000
-            }.getInputStream().use { input ->
+            val url = URL("https://github.com/heiher/hev-socks5-tunnel/releases/download/2.20.0/hev-socks5-tunnel.aar")
+            val connection = url.openConnection()
+            connection.connectTimeout = 20_000
+            connection.readTimeout = 90_000
+            connection.getInputStream().use { input ->
                 partial.outputStream().use { output -> input.copyTo(output) }
             }
-            val actual = java.security.MessageDigest.getInstance("SHA-256")
-                .digest(partial.readBytes()).joinToString("") { "%02x".format(it) }
+            val actual = MessageDigest.getInstance("SHA-256")
+                .digest(partial.readBytes())
+                .joinToString("") { byte -> "%02x".format(byte.toInt() and 0xff) }
             check(actual == "ae8a2e96b80b4eccccd037805a4bb4a278090c89dbcae8bc6fcb7634e9a255b9") {
                 "Hev SOCKS5 Tunnel AAR checksum mismatch"
             }
