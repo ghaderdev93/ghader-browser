@@ -27,6 +27,12 @@ android {
     kotlinOptions {
         jvmTarget = "17"
     }
+
+    lint {
+        // AGP 8.7.3's bundled lint crashes inside this detector with Kotlin 2.0.21.
+        // Disable only the crashing rule; keep the rest of lint analysis enabled.
+        disable += "NullSafeMutableLiveData"
+    }
 }
 
 val hevTunnelAar = layout.buildDirectory.file("generated/hev/hev-socks5-tunnel-2.20.0.aar")
