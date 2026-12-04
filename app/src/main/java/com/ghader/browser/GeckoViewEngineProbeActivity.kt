@@ -215,7 +215,7 @@ class GeckoViewEngineProbeActivity : Activity() {
             status.text = "عنوان HTTPS غير صالح — لم يتم فتح الموقع"
             return
         }
-        session?.loadUri(parsed)
+        session?.loadUri(target)
     }
 
     override fun onDestroy() {
