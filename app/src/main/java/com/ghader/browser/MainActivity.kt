@@ -524,7 +524,7 @@ class MainActivity : Activity() {
         val engineActive = GhaderVpnService.isActive && preferences.getBoolean("vpn_tunnel_active", false)
         val error = preferences.getString("vpn_tunnel_error", null)
         val message = when {
-            engineActive -> "الحالة: محرك SOCKS5 يعمل.\nالمسارات: IPv4 وIPv6 لكل تطبيقات الجهاز.\nDNS: عبر عنوان DNS الداخلي للنفق.\nالاستثناء الوحيد هو IP خادم SOCKS5 لتفادي دوران الاتصال؛ كل الوجهات الأخرى تمر عبر TUN."
+            engineActive -> "الحالة: محرك SOCKS5 يعمل للمتصفح فقط.\nالمسارات: IPv4 وIPv6 لتطبيق Ghader Browser وحده.\nبقية تطبيقات الجهاز تستخدم اتصال Android العادي.\nالاستثناء الوحيد داخل مسارات المتصفح هو IP خادم SOCKS5 لتفادي دوران الاتصال."
             !error.isNullOrBlank() -> "الحالة: النفق غير جاهز أو توقف.\nآخر سبب: $error\nإذا بقيت واجهة VPN قائمة، فإن المرور يظل محجوباً داخل النفق ولا يتحول تلقائياً إلى اتصال مباشر."
             else -> "لا يوجد تأكيد حالي على تشغيل نفق VPN. فعّل ملف SOCKS5 أولاً ثم ابدأ النفق."
         }
@@ -536,7 +536,7 @@ class MainActivity : Activity() {
         AlertDialog.Builder(this)
             .setTitle("Always-on VPN و Block connections")
             .setMessage(
-                "خدمة Ghader VPN تمرر حركة التطبيقات كلها على الجهاز عبر TUN إلى SOCKS5، مع استثناء IP خادم البروكسي فقط لتفادي دوران الاتصال. " +
+                "خدمة Ghader VPN تمرر حركة تطبيق Ghader Browser وحده عبر TUN إلى SOCKS5، مع استثناء IP خادم البروكسي فقط لتفادي دوران الاتصال. بقية تطبيقات الجهاز لا تدخل النفق. " +
                 "قد يمنع Android Lockdown الاتصال بعنوان خادم SOCKS5 المستثنى من TUN. لا تفعّل Block connections without VPN قبل اختبار فعلي على جهازك؛ التوافق غير مثبت ميدانياً."
             )
             .setNegativeButton("إغلاق", null)
