@@ -101,9 +101,7 @@ class GhaderVpnService : VpnService() {
                 ?: throw IllegalStateException("لا يوجد ملف بروكسي نشط")
             require(profile.type == "SOCKS5") { "خدمة VPN تتطلب ملف SOCKS5" }
             require(profile.host.isNotBlank() && profile.port in 1..65535) { "عنوان SOCKS5 أو المنفذ غير صالح" }
-            require(isIpLiteral(profile.host)) {
-                "نفق VPN يتطلب عنوان IP رقمي لخادم SOCKS5؛ لا نستخدم DNS محلياً لحل اسم الخادم"
-            }
+            val upstreamBypassRoutes = VpnRoutePlanner.routesExcluding(profile.host)
             require(profile.username.isBlank() == profile.password.isBlank()) { "بيانات مصادقة SOCKS5 غير مكتملة" }
 
             // Verify TCP reachability, SOCKS5 auth and remote-domain CONNECT before
@@ -121,7 +119,7 @@ class GhaderVpnService : VpnService() {
             // Route the entire browser UID through TUN, excluding only the
             // numeric SOCKS server IP so Hev and LocalProxyRelay can reach it
             // without looping. All other TCP/UDP destinations remain tunneled.
-            VpnRoutePlanner.routesExcluding(profile.host).forEach { route ->
+            upstreamBypassRoutes.forEach { route ->
                 builder.addRoute(route.address, route.prefixLength)
             }
 
@@ -183,19 +181,6 @@ class GhaderVpnService : VpnService() {
             )
         } finally {
             runCatching { socket.close() }
-        }
-    }
-
-    private fun isIpLiteral(value: String): Boolean {
-        val host = value.trim()
-        if (host.contains(':')) {
-            // A colon guarantees this path is an IPv6 literal, not a DNS hostname.
-            return runCatching { InetAddress.getByName(host) is Inet6Address }.getOrDefault(false)
-        }
-        val octets = host.split('.')
-        return octets.size == 4 && octets.all { part ->
-            part.isNotEmpty() && part.length <= 3 && part.all { it in '0'..'9' } &&
-                (part.toIntOrNull() ?: -1) in 0..255
         }
     }
 
