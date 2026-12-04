@@ -387,35 +387,28 @@ class MainActivity : Activity() {
             val auth = if (p.username.isBlank()) "بدون مصادقة" else "بمصادقة"
             "${p.name}  •  ${p.type}  •  ${p.host}:${p.port}  •  $auth"
         }.toMutableList()
-        rows.add("＋ إضافة بروكسي جديد")
-        rows.add("🛡 تشغيل نفق VPN عبر SOCKS5 (كل التطبيقات)")
-        rows.add("⏹ إيقاف نفق VPN")
-        rows.add("📊 حالة نفق VPN")
-        rows.add("⚙ إعدادات Always-on / Block في Android")
+        rows.add("＋ إضافة بروكسي SOCKS5")
+
         AlertDialog.Builder(this).setTitle("🌐 Ghader Proxy Manager")
             .setItems(rows.toTypedArray()) { _, index ->
                 when {
                     index == profiles.size -> showAddProxyDialog()
-                    index == profiles.size + 1 -> requestVpnPermissionAndStart()
-                    index == profiles.size + 2 -> stopGhaderVpn()
-                    index == profiles.size + 3 -> showVpnStatus()
-                    index == profiles.size + 4 -> showSystemVpnGuidance()
                     else -> {
                         proxyRequiredButUnavailable = true
                         ProxyProfiles.activate(this, profiles[index]) { error ->
                             if (error == null) {
                                 proxyRequiredButUnavailable = false
-                                toast("تم تفعيل البروكسي لكل تبويبات المتصفح")
+                                toast("تم الاتصال — التصفح عبر SOCKS5 فقط، وإذا انقطع يتوقف الاتصال")
                             } else toast("تم منع التصفح المباشر حتى إصلاح البروكسي: " + error)
                         }
                     }
                 }
             }
-            .setNeutralButton("اختبار البروكسي") { _, _ ->
+            .setNeutralButton("فحص الاتصال والموقع") { _, _ ->
                 val active = ProxyProfiles.active(this)
                 if (active == null) toast("أضف بروكسي وفعّله أولاً") else testProxy(active)
             }
-            .setPositiveButton("فصل البروكسي") { _, _ ->
+            .setPositiveButton("تصفح عادي بدون بروكسي") { _, _ ->
                 ProxyProfiles.disconnect(this) { error ->
                     if (error == null) { proxyRequiredButUnavailable = false; toast("تم فصل البروكسي") } else toast(error)
                 }
@@ -541,17 +534,12 @@ class MainActivity : Activity() {
                 textSize = 15f
             }.also { panel.addView(it) }
         }
-        val name = field("اسم البروكسي")
-        val host = field("IP أو Host")
+        val host = field("IP أو عنوان خادم SOCKS5")
         val port = field("Port", android.text.InputType.TYPE_CLASS_NUMBER)
-        val type = Spinner(this).apply {
-            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, listOf("SOCKS5", "HTTPS", "HTTP"))
-        }
-        panel.addView(type)
-        val username = field("اسم المستخدم (اختياري)")
-        val password = field("كلمة المرور (اختياري)", android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD)
-        val dialog = AlertDialog.Builder(this).setTitle("إضافة بروكسي").setView(panel)
-            .setMessage("يستخدم Ghader Browser وسيط اتصال محلياً للمصادقة مع بروكسي HTTP/HTTPS/SOCKS5. بيانات الدخول تحفظ مشفّرة على الجهاز. تنبيه: مصادقة HTTP وSOCKS5 العادية لا تشفّر بيانات الدخول أثناء إرسالها إلى خادم البروكسي؛ استخدم HTTPS Proxy عند توفره.")
+        val username = field("اسم المستخدم")
+        val password = field("كلمة المرور", android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD)
+        val dialog = AlertDialog.Builder(this).setTitle("إعداد اتصال SOCKS5").setView(panel)
+            .setMessage("أدخل بيانات البروكسي التي زوّدك بها مزوّد الخدمة. تُحفظ بيانات الدخول مشفّرة على الجهاز.")
             .setNegativeButton("إلغاء", null).setPositiveButton("حفظ وتفعيل", null).create()
         dialog.setOnShowListener {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
@@ -561,12 +549,12 @@ class MainActivity : Activity() {
                     toast("تحقق من عنوان الخادم والمنفذ")
                     return@setOnClickListener
                 }
-                val scheme = type.selectedItem.toString()
+                val scheme = "SOCKS5"
                 if (username.text.isBlank() != password.text.isBlank()) {
                     toast("أدخل اسم المستخدم وكلمة المرور معاً")
                     return@setOnClickListener
                 }
-                val profile = ProxyProfile(name.text.toString().trim().ifBlank { "$scheme $h:$p" },
+                val profile = ProxyProfile("$scheme $h:$p",
                     h, p, scheme, username.text.toString(), password.text.toString())
                 try {
                     ProxyProfiles.save(this, profile)
@@ -631,6 +619,7 @@ class MainActivity : Activity() {
                             }
                             val ip = data.optString("ip", "غير متاح")
                             val country = data.optString("country", "غير متاح")
+                            val region = data.optString("region", "غير متاح").ifBlank { "غير متاح" }
                             val city = data.optString("city", "غير متاح")
                             val postal = data.optString("postal", "غير متاح").ifBlank { "غير متاح" }
                             val tz = data.optJSONObject("timezone")?.optString("id", "غير متاح") ?: "غير متاح"
@@ -651,7 +640,8 @@ class MainActivity : Activity() {
                             if (security?.optBoolean("tor", false) == true) flags.add("مؤشر Tor")
                             if (security?.optBoolean("hosting", false) == true) flags.add("عنوان استضافة/مركز بيانات")
                             val warning = if (flags.isEmpty()) "لم تُرجع خدمة الفحص مؤشرات Proxy/VPN/Tor/Hosting" else "تحذير: " + flags.joinToString("، ")
-                            val result = "حالة الاتصال: متصل عبر فحص WebView\nIP الظاهر: $ip\nالدولة: $country\nالمدينة: $city\nالرمز البريدي: $postal\nمزود الشبكة: $isp\nالجهة: $organization\nASN: $asn\n\nتوقيت البروكسي: $tz\nتوقيت الجهاز: $deviceTz\nتطابق المنطقة الزمنية: " + (if (zoneIdMatch) "نعم" else "لا") + "\nتطابق فرق التوقيت الحالي: " + (if (offsetMatch) "نعم" else "لا") + "\n\nمؤشرات نوع الشبكة:\n$warning\n\nDNS: لم يُجرَ اختبار تسرب مستقل.\nWebRTC/UDP: لا يمر عبر وسيط HTTP هذا، ولا نعتبره محمياً.\n\nملاحظة: تحديد الموقع تقريبي، وتصنيف Proxy/VPN/Hosting ليس تقييماً كاملاً لسجل إساءة استخدام IP."
+                            val locationStatus = if (flags.isEmpty() && zoneIdMatch) "مؤشرات أولية جيدة — لم تظهر أعلام Proxy/VPN/Tor/Hosting والمنطقة الزمنية متطابقة" else "تنبيه: راجع مؤشرات الشبكة وتطابق المنطقة الزمنية قبل الاعتماد على الاتصال"
+                            val result = "حالة الاتصال: متصل عبر SOCKS5\nIP الظاهر: $ip\nالدولة: $country\nالولاية/المنطقة: $region\nالمدينة: $city\nZIP Code: $postal\nمزود الشبكة: $isp\nالجهة: $organization\nASN: $asn\n\nتوقيت البروكسي: $tz\nتوقيت الجهاز: $deviceTz\nتطابق المنطقة الزمنية: " + (if (zoneIdMatch) "نعم" else "لا") + "\nتطابق فرق التوقيت الحالي: " + (if (offsetMatch) "نعم" else "لا") + "\n\nتقييم الفحص الأولي: $locationStatus\nمؤشرات نوع الشبكة:\n$warning\n\nDNS: لم يُجرَ اختبار تسرب مستقل.\nWebRTC/UDP: لا يمر عبر وسيط HTTP هذا، ولا نعتبره محمياً.\n\nملاحظة: تحديد الموقع تقريبي، وتصنيف Proxy/VPN/Hosting ليس تقييماً كاملاً لسجل إساءة استخدام IP."
                             finishTest(result)
                         } catch (_: Exception) {
                             finishTest("وصلت استجابة غير مفهومة من خدمة الفحص. لم يتم تأكيد نجاح البروكسي.")
