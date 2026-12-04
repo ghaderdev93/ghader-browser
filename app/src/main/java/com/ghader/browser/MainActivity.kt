@@ -35,6 +35,7 @@ import android.widget.TextView
 import android.widget.Toast
 import org.json.JSONArray
 import org.json.JSONObject
+import androidx.webkit.WebViewFeature
 
 class MainActivity : Activity() {
     private data class BrowserTab(val web: WebView, var title: String = "تبويب جديد", var url: String = HOME)
