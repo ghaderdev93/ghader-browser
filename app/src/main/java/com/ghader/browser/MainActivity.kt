@@ -50,6 +50,8 @@ class MainActivity : Activity() {
     private val tabs: List<GeckoTabController.Tab> get() = geckoController?.allTabs ?: emptyList()
     private val active: Int get() = tabs.indexOfFirst { it.id == geckoController?.activeTab?.id }.coerceAtLeast(0)
     @Volatile private var proxyRequiredButUnavailable = false
+    private var privateBrowsingEnabled = false
+    private var privateContextId: String? = null
     private lateinit var pageHost: FrameLayout
     private lateinit var address: EditText
     private lateinit var progress: ProgressBar
@@ -235,7 +237,11 @@ class MainActivity : Activity() {
 
     private fun initializeGeckoController() {
         geckoController?.destroy()
-        geckoController = GeckoTabController(GhaderGeckoRuntime.get(this), geckoView, ProfileContexts.activeContextId(this)).also { controller ->
+        geckoController = GeckoTabController(
+            GhaderGeckoRuntime.get(this), geckoView,
+            privateContextId ?: ProfileContexts.activeContextId(this),
+            privateBrowsingEnabled
+        ).also { controller ->
             controller.onActiveTabChanged = { tab ->
                 address.setText(tab?.url ?: "")
                 if (::tabCount.isInitialized) tabCount.text = controller.allTabs.size.toString()
@@ -251,7 +257,7 @@ class MainActivity : Activity() {
                 }
             }
             controller.onTabLoadFinished = { tab, success ->
-                if (success) saveHistory(tab.url, tab.title)
+                if (success && !privateBrowsingEnabled) saveHistory(tab.url, tab.title)
                 if (controller.activeTab?.id == tab.id) progress.visibility = View.GONE
             }
             controller.onDownloadBlocked = {
@@ -340,6 +346,7 @@ class MainActivity : Activity() {
         val entries = arrayOf(
             "＋  تبويب جديد",
             "✨  جلسة نظيفة جديدة",
+            if (privateBrowsingEnabled) "🕶  إيقاف التصفح الخاص" else "🕶  تشغيل التصفح الخاص",
             "▣  التبويبات وإغلاق التبويب الحالي",
             "👤  ملفات التصفح",
             "☆  المفضلة",
@@ -355,16 +362,17 @@ class MainActivity : Activity() {
             when (which) {
                 0 -> addTab(HOME)
                 1 -> startCleanSession()
-                2 -> showTabs()
-                3 -> showProfileManager()
-                4 -> showBookmarks()
-                5 -> showHistory()
-                6 -> showDownloadsInfo()
-                7 -> showProxyManager()
-                8 -> showClearDataDialog()
-                9 -> showProtection()
-                10 -> showSettings()
-                11 -> finish()
+                2 -> togglePrivateBrowsing()
+                3 -> showTabs()
+                4 -> showProfileManager()
+                5 -> showBookmarks()
+                6 -> showHistory()
+                7 -> showDownloadsInfo()
+                8 -> showProxyManager()
+                9 -> showClearDataDialog()
+                10 -> showProtection()
+                11 -> showSettings()
+                12 -> finish()
             }
         }.setNegativeButton("إغلاق القائمة", null).show()
     }
@@ -401,6 +409,8 @@ class MainActivity : Activity() {
     }
 
     private fun switchProfile(profileId: String) {
+        privateBrowsingEnabled = false
+        privateContextId = null
         if (!ProfileContexts.select(this, profileId)) {
             toast("تعذّر اختيار ملف التصفح")
             return
@@ -410,6 +420,28 @@ class MainActivity : Activity() {
         initializeGeckoController()
         if (!proxyTrafficBlocked()) addTab(HOME)
         toast("تم تبديل ملف التصفح؛ بيانات المواقع منفصلة حسب الملف")
+    }
+
+    private fun togglePrivateBrowsing() {
+        privateBrowsingEnabled = !privateBrowsingEnabled
+        privateContextId = if (privateBrowsingEnabled) {
+            "ghader-private-" + java.util.UUID.randomUUID().toString()
+        } else {
+            null
+        }
+        // A fresh, ephemeral Gecko context prevents cookies/site storage from
+        // crossing the normal/private boundary. Private sessions are never
+        // written to the browser history or bookmarks metadata.
+        geckoController?.destroy()
+        geckoController = null
+        initializeGeckoController()
+        if (!proxyTrafficBlocked()) addTab(HOME)
+        toast(
+            if (privateBrowsingEnabled)
+                "بدأ التصفح الخاص؛ لا يُحفظ السجل أو المفضلة، وتُغلق بيانات الجلسة عند الخروج"
+            else
+                "تم إيقاف التصفح الخاص والعودة إلى ملفك المعتاد"
+        )
     }
 
     private fun startCleanSession() {
@@ -781,6 +813,10 @@ class MainActivity : Activity() {
     }
 
     private fun showBookmarks() {
+        if (privateBrowsingEnabled) {
+            toast("المفضلة معطّلة أثناء التصفح الخاص")
+            return
+        }
         val items = readList(BOOKMARKS)
         val rows = items.map { it.substringAfter("|") }.toMutableList()
         rows.add("＋ حفظ الصفحة الحالية")
@@ -981,7 +1017,7 @@ class MainActivity : Activity() {
     }
 
     private fun saveHistory(url: String, title: String) {
-        if (url.isBlank() || url == "about:blank") return
+        if (privateBrowsingEnabled || url.isBlank() || url == "about:blank") return
         saveUnique(HISTORY, "$url|$title", 100)
     }
 
