@@ -79,7 +79,7 @@ jobs:
           [[ "$stable_major" =~ ^[0-9]+$ && "$candidate_major" =~ ^[0-9]+$ ]]
           major_gap="$((stable_major - candidate_major))"
           echo "Chrome Android Stable: $stable_version"
-          echo "Cromite Android base: $release_file"
+          echo "Cromite Android base: $release_marker"
           echo "Major-version gap: $major_gap"
           if (( major_gap > 1 )); then
             echo "::error::Cromite Android candidate is $major_gap major versions behind Chrome Android Stable; candidate is blocked pending a current upstream base."
