@@ -1,0 +1,102 @@
+package com.ghader.browser
+
+import java.net.ServerSocket
+import java.net.Socket
+import java.nio.charset.StandardCharsets
+import java.util.concurrent.atomic.AtomicReference
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class LocalProxyRelayTest {
+    @Test fun httpConnectRelayEstablishesAndCarriesTunnelData() {
+        val upstreamServer = ServerSocket(0)
+        val upstreamFailure = AtomicReference<Throwable?>(null)
+        val upstreamThread = Thread {
+            try {
+                upstreamServer.accept().use { upstream ->
+                    val request = ProxyProtocol.readHeader(upstream.getInputStream())!!
+                        .toString(StandardCharsets.ISO_8859_1)
+                    check(request.startsWith("CONNECT example.com:443 HTTP/1.1"))
+                    upstream.getOutputStream().write(
+                        "HTTP/1.1 200 Connection Established\r\n\r\n"
+                            .toByteArray(StandardCharsets.ISO_8859_1)
+                    )
+                    upstream.getOutputStream().flush()
+                    val echoed = ByteArray(4)
+                    java.io.DataInputStream(upstream.getInputStream()).readFully(echoed)
+                    upstream.getOutputStream().write(echoed)
+                    upstream.getOutputStream().flush()
+                }
+            } catch (error: Throwable) {
+                upstreamFailure.set(error)
+            }
+        }
+        upstreamThread.start()
+
+        val relay = LocalProxyRelay(
+            ProxyProfile("test", "127.0.0.1", upstreamServer.localPort, "HTTP", "", "")
+        )
+        relay.start()
+        try {
+            Socket("127.0.0.1", relay.port).use { client ->
+                client.soTimeout = 5_000
+                client.getOutputStream().write(
+                    "CONNECT example.com:443 HTTP/1.1\r\nHost: example.com:443\r\n\r\n"
+                        .toByteArray(StandardCharsets.ISO_8859_1)
+                )
+                client.getOutputStream().flush()
+                val response = ProxyProtocol.readHeader(client.getInputStream())!!
+                    .toString(StandardCharsets.ISO_8859_1)
+                assertTrue(response.startsWith("HTTP/1.1 200 Connection Established"))
+                client.getOutputStream().write("ping".toByteArray(StandardCharsets.US_ASCII))
+                client.getOutputStream().flush()
+                val echoed = ByteArray(4)
+                java.io.DataInputStream(client.getInputStream()).readFully(echoed)
+                assertEquals("ping", String(echoed, StandardCharsets.US_ASCII))
+            }
+        } finally {
+            relay.close()
+            upstreamServer.close()
+            upstreamThread.join(5_000)
+        }
+        assertEquals(null, upstreamFailure.get())
+    }
+
+    @Test fun rejectedUpstreamConnectReturnsBadGatewayToClient() {
+        val upstreamServer = ServerSocket(0)
+        val upstreamThread = Thread {
+            upstreamServer.accept().use { upstream ->
+                ProxyProtocol.readHeader(upstream.getInputStream())
+                upstream.getOutputStream().write(
+                    "HTTP/1.1 407 Proxy Authentication Required\r\nConnection: close\r\n\r\n"
+                        .toByteArray(StandardCharsets.ISO_8859_1)
+                )
+                upstream.getOutputStream().flush()
+            }
+        }
+        upstreamThread.start()
+
+        val relay = LocalProxyRelay(
+            ProxyProfile("test", "127.0.0.1", upstreamServer.localPort, "HTTP", "", "")
+        )
+        relay.start()
+        try {
+            Socket("127.0.0.1", relay.port).use { client ->
+                client.soTimeout = 5_000
+                client.getOutputStream().write(
+                    "CONNECT example.com:443 HTTP/1.1\r\nHost: example.com:443\r\n\r\n"
+                        .toByteArray(StandardCharsets.ISO_8859_1)
+                )
+                client.getOutputStream().flush()
+                val response = ProxyProtocol.readHeader(client.getInputStream())!!
+                    .toString(StandardCharsets.ISO_8859_1)
+                assertTrue(response.startsWith("HTTP/1.1 502 Bad Gateway"))
+            }
+        } finally {
+            relay.close()
+            upstreamServer.close()
+            upstreamThread.join(5_000)
+        }
+    }
+}
