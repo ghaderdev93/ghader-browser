@@ -3,6 +3,7 @@ package com.ghader.browser
 import org.mozilla.geckoview.GeckoRuntime
 import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.GeckoResult
+import org.mozilla.geckoview.AllowOrDeny
 import org.mozilla.geckoview.GeckoView
 
 /**
@@ -56,7 +57,7 @@ internal class GeckoTabController(
             override fun onLoadRequest(
                 session: GeckoSession,
                 request: GeckoSession.NavigationDelegate.LoadRequest
-            ): GeckoResult<GeckoSession.NavigationDelegate.AllowOrDeny>? {
+            ): GeckoResult<AllowOrDeny>? {
                 return if (GeckoNavigationPolicy.isAllowed(request.uri)) {
                     null
                 } else {
