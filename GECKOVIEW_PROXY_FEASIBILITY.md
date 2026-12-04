@@ -22,6 +22,7 @@ The current prototype packages a built-in extension under `app/src/main/assets/g
 - The trailing `null` in the returned proxy list explicitly prevents failover to the browser's default proxy.
 - The app passes the active profile to the extension over GeckoView native messaging. The profile is read from Keystore-backed encrypted storage; the extension keeps credentials in memory only and does not write them to extension storage or logs.
 - Required mode starts with a loopback blackhole proxy. If the native messaging port disconnects or the profile is invalid, the extension returns to blocked mode.
+- In proxy-required mode, the extension also disables WebRTC peer connections and speculative network prediction/DNS pre-resolution through the WebExtensions privacy API. It captures and restores the previous settings only when the user explicitly selects normal mode.
 - Normal mode is an explicit user-selected mode and is configured separately.
 
 This route may eliminate the need for the local HTTP CONNECT relay for SOCKS5. It is still a prototype: the extension APIs, credential negotiation, proxy DNS behavior, and fail-closed behavior must be verified in GeckoView 161 on a physical Android device before relying on them.
@@ -41,7 +42,7 @@ Important: `webRequest.onAuthRequired` is not used for SOCKS5 credentials; Mozil
 2. Confirm SOCKS5 RFC 1929 username/password authentication with valid and invalid credentials.
 3. Capture DNS traffic and prove that remote names are sent to the SOCKS server (domain-name ATYP) and not resolved locally.
 4. Prove that proxy failure, timeout, invalid credentials, native bridge disconnect, extension restart and app process death never fall back to direct networking.
-5. Verify WebRTC/STUN, QUIC/UDP, WebSockets, workers, service workers, redirects, subresources, IPv4 and IPv6. Disable or block any traffic type that cannot be safely proxied.
+5. Verify that WebRTC peer connections and speculative DNS pre-resolution are disabled in proxy mode, then test QUIC/UDP, WebSockets, workers, service workers, redirects, subresources, IPv4 and IPv6. Disable or block any traffic type that cannot be safely proxied.
 6. Verify downloads use the same browser proxy route or are blocked while proxy-required mode is enabled.
 7. Verify normal mode only becomes direct after explicit user selection.
 8. Verify unrelated device apps remain unaffected; do not use the device-wide `GhaderVpnService` for browser-only mode.
