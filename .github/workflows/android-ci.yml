@@ -12,7 +12,7 @@ permissions:
 
 jobs:
   build-debug:
-    name: Build debug APK
+    name: Build current WebView baseline (not Cromite)
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -40,13 +40,25 @@ jobs:
       - name: Build debug APK
         run: gradle --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
 
-      - name: Upload debug APK
+      - name: Upload current WebView baseline APK
         uses: actions/upload-artifact@v4
         with:
-          name: ghader-browser-debug
+          name: ghader-browser-webview-baseline-debug
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 7
+
+      - name: State artifact limitations
+        if: always()
+        shell: bash
+        run: |
+          {
+            echo "## Artifact identity"
+            echo
+            echo "**This is the existing WebView-based Android app. It is not a Cromite/Chromium-engine Ghader build.**"
+            echo
+            echo "This CI job runs unit tests, Android Lint, and a debug APK build only. Native Chromium integration and Ghader proxy acceptance tests remain separate release blockers."
+          } >> "$GITHUB_STEP_SUMMARY"
 
   audit-cromite-upstream:
     name: Audit Cromite Android release metadata
