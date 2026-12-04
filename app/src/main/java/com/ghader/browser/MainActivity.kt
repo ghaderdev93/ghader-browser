@@ -889,7 +889,7 @@ class MainActivity : Activity() {
                 },
                 { error ->
                     if (!isFinishing && !isDestroyed) {
-                        toast("تعذّر تأكيد حذف بيانات GeckoView: ${error.message ?: "خطأ غير معروف"}")
+                        toast("تعذّر تأكيد حذف بيانات GeckoView: ${error?.message ?: "خطأ غير معروف"}")
                     }
                 }
             )
