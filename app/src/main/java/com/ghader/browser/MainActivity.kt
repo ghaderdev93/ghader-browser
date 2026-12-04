@@ -322,9 +322,6 @@ class MainActivity : Activity() {
             tab.web.clearCache(true)
             tab.web.clearFormData()
         }
-        CookieManager.getInstance().removeAllCookies {
-            CookieManager.getInstance().flush()
-        }
         android.webkit.WebStorage.getInstance().deleteAllData()
         SecureStorage.remove(this, HISTORY)
         SecureStorage.remove(this, BOOKMARKS)
@@ -332,12 +329,17 @@ class MainActivity : Activity() {
             .remove(HISTORY)
             .remove(BOOKMARKS)
             .apply()
-        current()?.let {
-            it.url = HOME
-            it.title = "الصفحة الرئيسية"
-            it.web.loadUrl(HOME)
+
+        // Wait for cookie removal before navigating, so the home request cannot reuse old cookies.
+        CookieManager.getInstance().removeAllCookies {
+            CookieManager.getInstance().flush()
+            current()?.let {
+                it.url = HOME
+                it.title = "الصفحة الرئيسية"
+                it.web.loadUrl(HOME)
+            }
+            Toast.makeText(this, "اكتمل طلب مسح بيانات التصفح", Toast.LENGTH_LONG).show()
         }
-        Toast.makeText(this, "تم طلب مسح بيانات التصفح", Toast.LENGTH_LONG).show()
     }
 
     private fun saveHistory(url: String, title: String) {
