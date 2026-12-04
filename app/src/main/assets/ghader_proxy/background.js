@@ -1,25 +1,17 @@
 /*
  * Ghader built-in proxy controller.
- * Credentials remain in memory only and are never written to extension storage or logs.
- * Required mode starts with a loopback blackhole and never uses proxy failover.
+ * The extension routes GeckoView requests only; it never changes device-wide proxy settings.
+ * Required mode is fail-closed. Credentials stay in extension memory only.
  */
 "use strict";
 
 const NATIVE_APP = "ghader";
-const BLACKHOLE_PROXY = {
+const BLOCKED_PROXY = {
   type: "socks",
   host: "127.0.0.1",
   port: 9,
   proxyDNS: true
 };
-const BLACKHOLE_SETTINGS = {
-  proxyType: "manual",
-  socks: "127.0.0.1:9",
-  socksVersion: 5,
-  proxyDNS: true,
-  passthrough: ""
-};
-const DIRECT_SETTINGS = { proxyType: "none" };
 
 let mode = "required";
 let profile = null;
@@ -51,21 +43,17 @@ function chooseProxy() {
       proxy.username = profile.username;
       proxy.password = profile.password;
     }
-    // A trailing null prevents fallback to browser/system proxy settings.
+    // The explicit null terminates failover; there is no direct fallback.
     return [proxy, null];
   }
 
-  return [BLACKHOLE_PROXY, null];
+  return [BLOCKED_PROXY, null];
 }
 
 browser.proxy.onRequest.addListener(chooseProxy, { urls: ["<all_urls>"] });
 browser.proxy.onError.addListener(() => {
-  // Never log URLs, proxy endpoints, or credentials.
+  // Do not log URLs, endpoints, or credentials.
 });
-
-async function setBlackhole() {
-  await browser.proxy.settings.set({ value: BLACKHOLE_SETTINGS });
-}
 
 async function capturePrivacyDefaults() {
   const saved = await browser.storage.local.get("ghaderPrivacyDefaults");
@@ -91,7 +79,6 @@ async function capturePrivacyDefaults() {
 }
 
 async function enforceProxyPrivacy() {
-  // Prevent speculative DNS/network pre-resolution and WebRTC peer connections.
   await Promise.all([
     browser.privacy.network.networkPredictionEnabled.set({ value: false }),
     browser.privacy.network.peerConnectionEnabled.set({ value: false })
@@ -116,7 +103,6 @@ async function applyNativeConfig(message) {
   if (!message || typeof message !== "object") {
     mode = "required";
     profile = null;
-    await setBlackhole();
     await enforceProxyPrivacy();
     return false;
   }
@@ -124,8 +110,6 @@ async function applyNativeConfig(message) {
   if (message.mode === "direct") {
     mode = "required";
     profile = null;
-    await setBlackhole();
-    await browser.proxy.settings.set({ value: DIRECT_SETTINGS });
     await restorePrivacyDefaults();
     mode = "direct";
     return true;
@@ -134,7 +118,6 @@ async function applyNativeConfig(message) {
   if (message.mode === "proxy" && validProfile(message.profile)) {
     mode = "required";
     profile = null;
-    await setBlackhole();
     await enforceProxyPrivacy();
     profile = {
       host: message.profile.host.trim(),
@@ -148,15 +131,13 @@ async function applyNativeConfig(message) {
 
   mode = "required";
   profile = null;
-  await setBlackhole();
   await enforceProxyPrivacy();
   return false;
 }
 
 async function startNativeBridge() {
-  // Establish blocked routing and privacy restrictions before accepting any profile.
+  // The proxy listener already returns the blocked loopback SOCKS endpoint by default.
   await capturePrivacyDefaults();
-  await setBlackhole();
   await enforceProxyPrivacy();
 
   nativePort = browser.runtime.connectNative(NATIVE_APP);
@@ -168,10 +149,7 @@ async function startNativeBridge() {
     } catch (_error) {
       mode = "required";
       profile = null;
-      try {
-        await setBlackhole();
-        await enforceProxyPrivacy();
-      } catch (_ignored) {}
+      try { await enforceProxyPrivacy(); } catch (_ignored) {}
     }
     nativePort.postMessage({
       type: "configured",
@@ -183,9 +161,7 @@ async function startNativeBridge() {
     nativePort = null;
     mode = "required";
     profile = null;
-    setBlackhole()
-      .then(enforceProxyPrivacy)
-      .catch(() => {});
+    enforceProxyPrivacy().catch(() => {});
   });
   nativePort.postMessage({ type: "ready" });
 }
@@ -193,5 +169,5 @@ async function startNativeBridge() {
 startNativeBridge().catch(() => {
   mode = "required";
   profile = null;
-  // If fail-closed routing or privacy restrictions cannot be installed, do not start the bridge.
+  // The request listener remains in blocked mode if initialization fails.
 });
