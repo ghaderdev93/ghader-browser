@@ -4,12 +4,15 @@ import java.security.MessageDigest
 
 plugins {
     id("com.android.application")
-    id("org.jetbrains.kotlin.android")
 }
 
 android {
     namespace = "com.ghader.browser"
-    compileSdk = 35
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 2
+        }
+    }
 
     defaultConfig {
         applicationId = "com.ghader.browser"
@@ -17,6 +20,13 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "0.1.1"
+
+        // Ghader's target handset is a modern ARM64 Android device.
+        // Excluding unused x86 and 32-bit native GeckoView/Hev libraries
+        // keeps the installable APK substantially smaller.
+        ndk {
+            abiFilters += listOf("arm64-v8a")
+        }
     }
 
     compileOptions {
@@ -24,9 +34,42 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    kotlinOptions {
-        jvmTarget = "17"
+    signingConfigs {
+        create("release") {
+            val keystorePath = providers.environmentVariable("GHADER_KEYSTORE_PATH").orNull
+            val storePasswordValue = providers.environmentVariable("GHADER_KEYSTORE_PASSWORD").orNull
+            val aliasValue = providers.environmentVariable("GHADER_KEY_ALIAS").orNull
+            val keyPasswordValue = providers.environmentVariable("GHADER_KEY_PASSWORD").orNull
+
+            // Debug builds remain available without signing credentials. Release builds
+            // must never silently fall back to the Android debug certificate.
+            if (keystorePath != null && storePasswordValue != null &&
+                aliasValue != null && keyPasswordValue != null
+            ) {
+                storeFile = file(keystorePath)
+                storePassword = storePasswordValue
+                keyAlias = aliasValue
+                keyPassword = keyPasswordValue
+            }
+        }
     }
+
+    buildTypes {
+        getByName("release") {
+            // Keep shrinking disabled until GeckoView/JNI keep rules are reviewed.
+            isMinifyEnabled = false
+            isShrinkResources = false
+            signingConfig = signingConfigs.getByName("release")
+        }
+    }
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
+    }
+
+
 }
 
 val hevTunnelAar = layout.buildDirectory.file("generated/hev/hev-socks5-tunnel-2.20.0.aar")
@@ -58,10 +101,31 @@ val downloadHevTunnelAar by tasks.registering {
 dependencies {
     implementation(files(hevTunnelAar))
     implementation("androidx.webkit:webkit:1.12.1")
+    // GeckoView is the primary browser runtime; real-device network acceptance remains a separate release gate.
+    implementation("org.mozilla.geckoview:geckoview:161.0.20261130185826")
     testImplementation("junit:junit:4.13.2")
 }
 
-
 tasks.named("preBuild").configure {
     dependsOn(downloadHevTunnelAar)
+}
+
+
+// Refuse release tasks unless all signing inputs are present. Never ship a debug-signed APK.
+val releaseRequested = gradle.startParameter.taskNames.any {
+    it.contains("Release", ignoreCase = true)
+}
+if (releaseRequested) {
+    val required = listOf(
+        "GHADER_KEYSTORE_PATH",
+        "GHADER_KEYSTORE_PASSWORD",
+        "GHADER_KEY_ALIAS",
+        "GHADER_KEY_PASSWORD"
+    )
+    val missing = required.filter { providers.environmentVariable(it).orNull.isNullOrBlank() }
+    if (missing.isNotEmpty()) {
+        throw GradleException(
+            "Release signing is not configured. Missing environment variables: ${missing.joinToString()}"
+        )
+    }
 }

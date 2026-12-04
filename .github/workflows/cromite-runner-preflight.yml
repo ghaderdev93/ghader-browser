@@ -1,0 +1,55 @@
+name: Cromite build runner preflight
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  preflight:
+    # Dedicated Linux host required for the full Chromium/Cromite source build.
+    # Register the host with these labels after provisioning it.
+    runs-on: [self-hosted, linux, x64, ghader-chromium]
+    timeout-minutes: 10
+    steps:
+      - name: Inspect build host
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "== OS / architecture =="
+          uname -a
+          test "$(uname -m)" = "x86_64"
+
+          echo "== RAM =="
+          mem_kb="$(awk '/MemTotal/ {print $2}' /proc/meminfo)"
+          mem_gb="$((mem_kb / 1024 / 1024))"
+          echo "Detected RAM: ${mem_gb} GiB"
+          if [ "$mem_gb" -lt 16 ]; then
+            echo "::error::Chromium builds need at least 16 GiB RAM; 24 GiB or more is preferred."
+            exit 1
+          fi
+
+          echo "== Free disk =="
+          available_kb="$(df -Pk "$GITHUB_WORKSPACE" | awk 'NR==2 {print $4}')"
+          available_gb="$((available_kb / 1024 / 1024))"
+          echo "Available workspace disk: ${available_gb} GiB"
+          if [ "$available_gb" -lt 120 ]; then
+            echo "::error::Need at least 120 GiB free for the pinned Chromium/Cromite checkout, build output and caches."
+            exit 1
+          fi
+
+          echo "== Docker =="
+          command -v docker
+          docker version
+          docker info >/dev/null
+          echo "Docker daemon is reachable."
+
+          echo "== Persistent workspace =="
+          test -w "$GITHUB_WORKSPACE"
+          mkdir -p "$GITHUB_WORKSPACE/.ghader-preflight"
+          touch "$GITHUB_WORKSPACE/.ghader-preflight/write-test"
+          rm "$GITHUB_WORKSPACE/.ghader-preflight/write-test"
+
+          echo "== Result =="
+          echo "Runner meets the basic host checks. This preflight does not build or sign an APK.";

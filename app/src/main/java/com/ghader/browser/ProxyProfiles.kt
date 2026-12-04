@@ -98,6 +98,41 @@ internal object ProxyProfiles {
         }
     }
 
+
+    /**
+     * Selects a SOCKS5 profile for the per-app VPN data path.
+     * Unlike activate(), this deliberately does not install the WebView loopback relay.
+     */
+    fun activateForVpn(context: Context, profile: ProxyProfile, callback: (String?) -> Unit) {
+        if (profile.type != "SOCKS5") {
+            callback("نفق VPN يدعم SOCKS5 فقط")
+            return
+        }
+        val settings = preferences(context)
+        val tunnelPresent = settings.getBoolean("vpn_tunnel_present", false)
+        val activeName = settings.getString(ACTIVE_KEY, null)
+        if (tunnelPresent && activeName != profile.name) {
+            callback("أوقف نفق VPN قبل تغيير ملف البروكسي النشط")
+            return
+        }
+        fun commitSelection() {
+            activeRelay?.close()
+            activeRelay = null
+            settings.edit().putString(ACTIVE_KEY, profile.name)
+                .putBoolean("proxy_required", true).apply()
+            callback(null)
+        }
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE)) {
+            runCatching {
+                ProxyController.getInstance().clearProxyOverride(proxyMainExecutor, Runnable {
+                    commitSelection()
+                })
+            }.onFailure { callback("تعذّر إزالة وسيط WebView قبل تشغيل VPN: ${it.message ?: "خطأ غير معروف"}") }
+        } else {
+            commitSelection()
+        }
+    }
+
     fun disconnect(context: Context, callback: (String?) -> Unit) {
         if (preferences(context).getBoolean("vpn_tunnel_present", false)) {
             callback("أوقف نفق VPN أولاً قبل فصل البروكسي؛ يجب إبقاء إعداد SOCKS5 متاحاً حتى يتوقف النفق بأمان")
