@@ -196,7 +196,7 @@ class MainActivity : Activity() {
                 return@DownloadListener
             }
             val suggestedName = URLUtil.guessFileName(downloadUrl, contentDisposition, mimeType)
-                .replace(Regex("[\\\\/:*?\\"<>|]"), "_")
+                .map { ch -> if (ch in listOf('/', '\\\\', ':', '*', '?', '"', '<', '>', '|')) '_' else ch }.joinToString("")
                 .take(120)
                 .ifBlank { "download-${System.currentTimeMillis()}" }
             val typeLabel = mimeType?.takeIf { it.isNotBlank() } ?: "نوع الملف غير معروف"
