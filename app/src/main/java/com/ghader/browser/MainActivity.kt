@@ -508,9 +508,7 @@ class MainActivity : Activity() {
             .setTitle("Always-on VPN و Block connections")
             .setMessage(
                 "خدمة Ghader VPN تمرر حركة التطبيقات كلها على الجهاز عبر TUN إلى SOCKS5، مع استثناء IP خادم البروكسي فقط لتفادي دوران الاتصال. " +
-                "يمكنك مراجعة Always-on VPN من إعدادات Android، لكن لا تفعّل Block connections without VPN قبل اختبار اتصال SOCKS5؛ قد يحجب Lockdown عنوان الخادم المستثنى من TUN. " +
-                "اتصال خادم SOCKS5 نفسه مستثنى من مسارات TUN؛ لذلك قد يمنع Android Lockdown الاتصال بالخادم حتى لو كان النفق جاهزاً. " +
-                "هذا الحظر يؤثر على الجهاز كله. لا تفعّل Lockdown قبل اختبار اتصال SOCKS5 على جهازك مع هذا الاستثناء؛ التوافق غير مثبت ميدانياً."
+                "قد يمنع Android Lockdown الاتصال بعنوان خادم SOCKS5 المستثنى من TUN. لا تفعّل Block connections without VPN قبل اختبار فعلي على جهازك؛ التوافق غير مثبت ميدانياً."
             )
             .setNegativeButton("إغلاق", null)
             .setPositiveButton("فتح إعدادات VPN") { _, _ ->
