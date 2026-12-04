@@ -12,6 +12,7 @@ import java.net.Socket
 import java.nio.charset.StandardCharsets
 import android.util.Base64
 import java.util.concurrent.ExecutorService
+import java.util.concurrent.CopyOnWriteArraySet
 import java.util.concurrent.Executors
 import javax.net.ssl.SSLSocketFactory
 
@@ -22,7 +23,7 @@ import javax.net.ssl.SSLSocketFactory
 internal class LocalProxyRelay(private val profile: ProxyProfile) : Closeable {
     private val server = ServerSocket(0, 64, InetAddress.getByName("127.0.0.1"))
     private val workers: ExecutorService = Executors.newCachedThreadPool()
-    private val activeSockets = java.util.concurrent.ConcurrentHashMap.newKeySet<Socket>()
+    private val activeSockets = CopyOnWriteArraySet<Socket>()
     @Volatile private var closed = false
     val port: Int get() = server.localPort
 
