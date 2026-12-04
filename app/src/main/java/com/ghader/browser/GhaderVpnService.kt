@@ -157,11 +157,11 @@ class GhaderVpnService : VpnService() {
             if (!config.createNewFile()) {
                 throw IllegalStateException("تعذّر إنشاء إعداد VPN المؤقت")
             }
+            configFile = config
             check(config.setReadable(false, false) && config.setWritable(false, false) &&
                 config.setReadable(true, true) && config.setWritable(true, true)) {
                 "تعذّر تقييد صلاحيات ملف إعداد VPN"
             }
-            configFile = config
             FileOutputStream(config).bufferedWriter(Charsets.UTF_8).use {
                 it.write(buildConfig(profile))
             }
