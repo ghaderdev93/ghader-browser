@@ -57,6 +57,19 @@ jobs:
             echo 'Pinned Cromite patch list is empty.' >&2
             exit 1
           fi
+          stable_json="$(curl --fail --silent --show-error 'https://versionhistory.googleapis.com/v1/chrome/platforms/android/channels/stable/versions?order_by=version%20desc&pageSize=1')"
+          stable_version="$(jq -r '.versions[0].version // empty' <<< "$stable_json")"
+          stable_major="${stable_version%%.*}"
+          candidate_major="${release_file%%.*}"
+          if [[ ! "$stable_major" =~ ^[0-9]+$ || ! "$candidate_major" =~ ^[0-9]+$ ]]; then
+            echo 'Could not parse Chrome Android Stable and Cromite base versions.' >&2
+            exit 1
+          fi
+          major_gap="$((stable_major - candidate_major))"
+          if (( major_gap > 1 )); then
+            echo "::error::Cromite Android candidate is $major_gap major versions behind Chrome Android Stable ($stable_version); candidate is blocked."
+            exit 1
+          fi
           {
             echo '## Cromite upstream candidate audit'
             echo
@@ -67,7 +80,9 @@ jobs:
             echo "- Asset size: $size bytes"
             echo "- Published digest: `$digest`"
             echo "- Ordered patch list: present"
+            echo "- Chrome Android Stable baseline: $stable_version"
+            echo "- Major-version gap: $major_gap"
             echo
-            echo '**Important:** this audit verifies release metadata only. It does not establish that Chromium is current, that the Docker image is available or trusted, or that Ghader integration/security tests pass.'
+            echo '**Important:** this audit checks release metadata and a major-version freshness gate only. It does not verify the Docker image, source correspondence, or Ghader integration/security tests.'
           } >> "$GITHUB_STEP_SUMMARY"
           echo "Audited $tag ($digest)"
