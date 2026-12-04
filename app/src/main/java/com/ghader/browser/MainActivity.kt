@@ -409,7 +409,7 @@ class MainActivity : Activity() {
 
     private fun activateVpnProfile(profile: ProxyProfile) {
         proxyRequiredButUnavailable = true
-        tabs.forEach { it.web.stopLoading() }
+        geckoController?.stop()
         ProxyProfiles.activateForVpn(this, profile) { error ->
             if (error != null) {
                 toast("تم حجب التصفح؛ تعذّر تجهيز VPN: " + error)
