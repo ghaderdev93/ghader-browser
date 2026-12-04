@@ -230,6 +230,9 @@ class MainActivity : Activity() {
                 if (success) saveHistory(tab.url, tab.title)
                 if (controller.activeTab?.id == tab.id) progress.visibility = View.GONE
             }
+            controller.onDownloadBlocked = {
+                toast("تم حظر التنزيل مؤقتاً لحماية اتصال البروكسي. لن نستخدم مدير تنزيلات Android خارج النفق.")
+            }
         }
         geckoController?.setHostActive(true)
     }
@@ -730,7 +733,7 @@ class MainActivity : Activity() {
 
     private fun showDownloadsInfo() {
         AlertDialog.Builder(this).setTitle("التنزيلات")
-            .setMessage("يحفظ Android الملفات التي تنزّلها في مجلد Downloads. يمكنك فتحها من تطبيق الملفات في جهازك.")
+            .setMessage("تنزيل الملفات محجوب حالياً بشكل آمن. لن نمرر التنزيل إلى مدير تنزيلات Android لأنه قد يتجاوز نفق البروكسي. سيُفعّل التنزيل بعد ربط حفظ الملفات مباشرة بمسار GeckoView المحمي.")
             .setPositiveButton("حسناً", null).show()
     }
 
@@ -766,8 +769,8 @@ class MainActivity : Activity() {
 
             حدود واختبارات لم تكتمل:
             ✓ محرك التصفح الرئيسي والتبويبات يعملان الآن عبر GeckoView.
-            • محو ملفات تعريف الارتباط وتخزين المواقع من GeckoView لم يُربط بعد.
-            • لم يكتمل ربط تنزيلات GeckoView بمسار VPN؛ لا تعتمد على التنزيل حالياً في وضع البروكسي.
+            ✓ حذف بيانات المواقع وملفات الارتباط عبر GeckoView بعد إغلاق الجلسات؛ يحتاج تحققاً على الجهاز.
+            ✓ التنزيلات غير المدارة محجوبة حالياً بدلاً من إرسالها عبر مسار قد يتجاوز VPN؛ حفظ التنزيلات المحمي قيد التطوير.
             • لم يكتمل بعد اختبار ميداني لتسرب DNS وIPv6 وUDP وWebRTC.
             • لم يُختبر سلوك انقطاع الخدمة أو قتل عملية التطبيق وإعادة تشغيل الهاتف على جهاز فعلي.
             • لم يكتمل عزل ملفات تعريف الارتباط والتخزين لكل ملف شخصي أو وضع التصفح الخاص.
