@@ -23,6 +23,7 @@ internal data class ProxyProfile(
 )
 
 internal object ProxyProfiles {
+    @Volatile private var activeRelay: LocalProxyRelay? = null
     private const val STORE_KEY = "proxy_profiles_v1"
     private const val ACTIVE_KEY = "active_proxy_name"
 
@@ -57,23 +58,24 @@ internal object ProxyProfiles {
             callback("ميزة Proxy Override غير مدعومة في إصدار WebView المثبت")
             return
         }
-        if (profile.username.isNotBlank() || profile.password.isNotBlank()) {
-            callback("المصادقة باسم المستخدم وكلمة المرور غير مدعومة بعد في WebView ProxyController")
-            return
-        }
-        val url = when (profile.type) {
-            "SOCKS5" -> "socks://${profile.host}:${profile.port}"
-            "HTTPS" -> "https://${profile.host}:${profile.port}"
-            else -> "${profile.host}:${profile.port}"
-        }
+        var newRelay: LocalProxyRelay? = null
         try {
-            val config = ProxyConfig.Builder().removeImplicitRules().addProxyRule(url).build()
+            require(profile.type in listOf("HTTP", "HTTPS", "SOCKS5")) { "Unsupported proxy type" }
+            newRelay = LocalProxyRelay(profile)
+            newRelay.start()
+            val config = ProxyConfig.Builder().removeImplicitRules()
+                .addProxyRule("127.0.0.1:${newRelay.port}").build()
+            val relayToInstall = newRelay
             ProxyController.getInstance().setProxyOverride(config, proxyMainExecutor, Runnable {
+                val oldRelay = activeRelay
+                activeRelay = relayToInstall
+                oldRelay?.close()
                 context.getSharedPreferences("ghader_browser_settings", Context.MODE_PRIVATE)
                     .edit().putString(ACTIVE_KEY, profile.name).apply()
                 callback(null)
             })
         } catch (error: Exception) {
+            newRelay?.close()
             callback("تعذّر تفعيل البروكسي: ${error.message ?: "خطأ غير معروف"}")
         }
     }
@@ -85,6 +87,8 @@ internal object ProxyProfiles {
         }
         try {
             ProxyController.getInstance().clearProxyOverride(proxyMainExecutor, Runnable {
+                activeRelay?.close()
+                activeRelay = null
                 context.getSharedPreferences("ghader_browser_settings", Context.MODE_PRIVATE)
                     .edit().remove(ACTIVE_KEY).apply()
                 callback(null)
