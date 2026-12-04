@@ -508,7 +508,7 @@ class MainActivity : Activity() {
             .setTitle("Always-on VPN و Block connections")
             .setMessage(
                 "خدمة Ghader VPN تمرر حركة التطبيق كله عبر TUN إلى SOCKS5، مع استثناء IP خادم البروكسي فقط لتفادي دوران الاتصال. " +
-            • لا تفعّل Block connections without VPN قبل الاختبار: قد يحجب Lockdown اتصال عنوان خادم SOCKS5 المستثنى من TUN.
+                "يمكنك مراجعة Always-on VPN من إعدادات Android، لكن لا تفعّل Block connections without VPN قبل اختبار اتصال SOCKS5؛ قد يحجب Lockdown عنوان الخادم المستثنى من TUN. " +
                 "اتصال خادم SOCKS5 نفسه مستثنى من مسارات TUN؛ لذلك قد يمنع Android Lockdown الاتصال بالخادم حتى لو كان النفق جاهزاً. " +
                 "هذا الحظر يؤثر على الجهاز كله. لا تفعّل Lockdown قبل اختبار اتصال SOCKS5 على جهازك مع هذا الاستثناء؛ التوافق غير مثبت ميدانياً."
             )
@@ -743,7 +743,7 @@ class MainActivity : Activity() {
             • خدمة Android VpnService بمحرك Hev SOCKS5 متاحة من مدير البروكسي.
             • توجه حركة التطبيق كله عبر SOCKS5 مع مسارات IPv4 وIPv6 وDNS داخلي، باستثناء IP خادم SOCKS5 لتفادي حلقة التوجيه.
             • اتصالات WebView تمر عبر وسيط SOCKS5، وبقية اتصالات التطبيق بما فيها UDP تدخل TUN؛ يتطلب تمرير UDP دعماً من مزود SOCKS5.
-            • لا تفعّل Block connections without VPN حالياً: استثناء تطبيق Ghader من TUN قد يجعل Lockdown يحجب اتصال التطبيق نفسه؛ التوافق غير مثبت ميدانياً.
+            • لا تفعّل Block connections without VPN قبل الاختبار: قد يحجب Lockdown اتصال عنوان خادم SOCKS5 المستثنى من TUN.
             • يتطلب محرك Hev Android 10 أو أحدث. لم يُختبر بعد ميدانياً على جهاز أو مع مزود بروكسي حقيقي.
 
             غير مختبر أو غير متوفر بعد:
