@@ -523,9 +523,7 @@ class MainActivity : Activity() {
                 when {
                     index == profiles.size -> showAddProxyDialog()
                     else -> {
-                        proxyRequiredButUnavailable = true
-                        geckoController?.stop()
-                        activateVpnProfile(profiles[index])
+                        activateVpnProfileSafely(profiles[index])
                     }
                 }
             }
@@ -550,6 +548,34 @@ class MainActivity : Activity() {
                 requestVpnPermissionAndStart()
             }
         }
+    }
+
+    private fun activateVpnProfileSafely(profile: ProxyProfile) {
+        proxyRequiredButUnavailable = true
+        geckoController?.stop()
+        val preferences = getSharedPreferences(PREFS, MODE_PRIVATE)
+        val tunnelPresent = preferences.getBoolean("vpn_tunnel_present", false) || GhaderVpnService.isActive
+        if (!tunnelPresent || ProxyProfiles.active(this)?.name == profile.name) {
+            activateVpnProfile(profile)
+            return
+        }
+        stopGhaderVpn()
+        val handler = Handler(Looper.getMainLooper())
+        val deadline = android.os.SystemClock.uptimeMillis() + 8_000
+        val poll = object : Runnable {
+            override fun run() {
+                val stillPresent = preferences.getBoolean("vpn_tunnel_present", false) || GhaderVpnService.isActive
+                if (!stillPresent) {
+                    activateVpnProfile(profile)
+                } else if (android.os.SystemClock.uptimeMillis() < deadline) {
+                    handler.postDelayed(this, 150)
+                } else {
+                    proxyRequiredButUnavailable = true
+                    toast("لم يتأكد إيقاف VPN؛ لم نغيّر البروكسي وبقي التصفح محجوباً")
+                }
+            }
+        }
+        handler.post(poll)
     }
 
     private fun stopVpnAndDisconnect() {
@@ -760,7 +786,7 @@ class MainActivity : Activity() {
                     return@setOnClickListener
                 }
                 proxyRequiredButUnavailable = true
-                activateVpnProfile(profile)
+                activateVpnProfileSafely(profile)
                 dialog.dismiss()
             }
         }
