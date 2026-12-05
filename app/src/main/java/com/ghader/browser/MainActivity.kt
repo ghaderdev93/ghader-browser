@@ -131,6 +131,7 @@ class MainActivity : Activity() {
             "حماية بصمة المتصفح" to "Browser fingerprinting protection",
             "مفعّلة عبر حماية GeckoView المدمجة. تقلل بعض إشارات البصمة ولا تجعل الجهاز مجهولاً." to "Enabled through GeckoView built-in protection. It reduces some fingerprinting signals but does not make the device anonymous.",
             "متوقفة حالياً." to "Currently off.",
+            "متوقفة في التبويبات العادية؛ تبقى مفعلة في التصفح الخاص." to "Off in regular tabs; remains enabled in private browsing.",
             "إشارة Global Privacy Control" to "Global Privacy Control signal",
             "مفعّلة؛ ترسل للمواقع تفضيل عدم بيع أو مشاركة بيانات التتبع حيث تدعم المواقع هذه الإشارة." to "Enabled; sends a do-not-sell/share tracking preference to sites that support this signal.",
             "حدود الفحص" to "Testing limitations",
@@ -1250,7 +1251,7 @@ class MainActivity : Activity() {
         info("حالة اتصال المتصفح", proxyStatus)
         info("حماية بصمة المتصفح", if (fingerprintOn)
             "مفعّلة عبر حماية GeckoView المدمجة. تقلل بعض إشارات البصمة ولا تجعل الجهاز مجهولاً."
-            else "متوقفة حالياً.")
+            else "متوقفة في التبويبات العادية؛ تبقى مفعلة في التصفح الخاص.")
         info("إشارة Global Privacy Control", if (gpcOn)
             "مفعّلة؛ ترسل للمواقع تفضيل عدم بيع أو مشاركة بيانات التتبع حيث تدعم المواقع هذه الإشارة."
             else "متوقفة حالياً.")
