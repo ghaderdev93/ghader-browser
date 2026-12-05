@@ -832,6 +832,7 @@ class MainActivity : Activity() {
         val probe = WebView(this)
         // The probe reads the JSON response body with evaluateJavascript; this is a short-lived hidden WebView, not a browsing tab.
         probe.settings.javaScriptEnabled = true
+        probe.settings.domStorageEnabled = true
         probe.visibility = View.INVISIBLE
         pageHost.addView(probe, FrameLayout.LayoutParams(dp(2), dp(2)))
             var finished = false
@@ -845,13 +846,16 @@ class MainActivity : Activity() {
                 AlertDialog.Builder(this).setTitle("نتيجة فحص البروكسي").setMessage(message)
                     .setPositiveButton("حسناً", null).show()
             }
-            val timeout = Runnable { finishTest("تعذّر إكمال الفحص خلال 25 ثانية. قد يكون البروكسي غير متاح أو لا يدعم الاتصال المطلوب.") }
-            Handler(Looper.getMainLooper()).postAtTime(timeout, probe, android.os.SystemClock.uptimeMillis() + 25000)
+            val timeout = Runnable { finishTest("لم يكتمل فحص IP وDNS وWebRTC خلال 45 ثانية. لم نعتبر الاختبارات غير المكتملة ناجحة.") }
+            Handler(Looper.getMainLooper()).postAtTime(timeout, probe, android.os.SystemClock.uptimeMillis() + 45000)
+            var ipLookupDone = false
             probe.webViewClient = object : WebViewClient() {
                 override fun onReceivedHttpAuthRequest(view: WebView, handler: android.webkit.HttpAuthHandler, host: String, realm: String) {
                     if (host.equals(profile.host, true) && profile.username.isNotBlank()) handler.proceed(profile.username, profile.password) else handler.cancel()
                 }
                 override fun onPageFinished(view: WebView, url: String?) {
+                    if (ipLookupDone) return
+                    ipLookupDone = true
                     view.evaluateJavascript("(function(){return document.body ? document.body.innerText : '';})()") { raw ->
                         try {
                             val body = org.json.JSONTokener(raw).nextValue() as String
@@ -893,7 +897,9 @@ class MainActivity : Activity() {
                                 return "UTC$sign%02d:%02d".format(absolute / 60, absolute % 60)
                             }
                             val result = "حالة الاتصال: متصل عبر SOCKS5\nIP الظاهر: $ip\nالدولة: $country\nالولاية/المنطقة: $region\nالمدينة: $city\nZIP Code: $postal\nمزود الشبكة ISP: $isp\nالجهة Organization: $organization\nASN: $asn\n\nتوقيت البروكسي: $tz (${offsetLabel(proxyOffset)})\nتوقيت الجهاز: $deviceTz (${offsetLabel(deviceOffset)})\nتطابق المنطقة الزمنية: " + (if (zoneIdMatch) "نعم" else "لا") + "\nتطابق فرق التوقيت الحالي: " + (if (offsetMatch) "نعم" else "لا") + "\n\nتقييم الفحص الأولي: $locationStatus\nمؤشرات نوع الشبكة:\n$warning\nسمعة IP / Abuse score: غير متاحة من مصدر الفحص الحالي؛ لم يُجرَ فحص مستقل لسمعة العنوان.\n\nDNS: لم يُجرَ اختبار تسرب مستقل.\nWebRTC/UDP: لم يُجرَ اختبار مستقل؛ لا نعتبرها محمية بناءً على هذا الفحص.\n\nملاحظة: تحديد الموقع تقريبي، وتصنيف Proxy/VPN/Hosting ليس تقييماً كاملاً لسجل إساءة استخدام IP."
-                            finishTest(result)
+                            runProxyLeakChecks(probe, ip) { leakReport ->
+                                finishTest(result + leakReport)
+                            }
                         } catch (_: Exception) {
                             finishTest("وصلت استجابة غير مفهومة من خدمة الفحص. لم يتم تأكيد نجاح البروكسي.")
                         }
@@ -905,6 +911,130 @@ class MainActivity : Activity() {
             }
             probe.loadUrl("https://ipwho.is/")
     }
+    /**
+     * Runs independent DNS resolver and WebRTC ICE checks in a short-lived
+     * diagnostic WebView. Its traffic remains inside this app's Android VPN.
+     */
+    private fun runProxyLeakChecks(probe: WebView, expectedHttpIp: String, onComplete: (String) -> Unit) {
+        val handler = Handler(Looper.getMainLooper())
+        var completed = false
+        var pollingStarted = false
+        fun complete(message: String) {
+            if (completed) return
+            completed = true
+            onComplete(message)
+        }
+        probe.webViewClient = object : WebViewClient() {
+            override fun onPageFinished(view: WebView, url: String?) {
+                if (pollingStarted) return
+                pollingStarted = true
+                val deadline = android.os.SystemClock.uptimeMillis() + 20_000
+                val poll = object : Runnable {
+                    override fun run() {
+                        if (completed) return
+                        try {
+                            view.evaluateJavascript("window.__ghaderLeakReport || null") { raw ->
+                                if (completed) return@evaluateJavascript
+                                val json = runCatching {
+                                    org.json.JSONTokener(raw).nextValue() as? String
+                                }.getOrNull()
+                                if (!json.isNullOrBlank()) {
+                                    val report = runCatching { JSONObject(json) }.getOrNull()
+                                    if (report == null) {
+                                        complete("\n\nاختبار DNS/WebRTC: وصلت نتيجة غير مفهومة؛ لم نعتبر الفحص ناجحاً.")
+                                    } else {
+                                        complete(formatProxyLeakReport(report))
+                                    }
+                                } else if (android.os.SystemClock.uptimeMillis() >= deadline) {
+                                    complete("\n\nDNS: لم يصل رد حاسم من خدمة اختبار DNS.\nWebRTC: انتهت مهلة جمع ICE candidates؛ النتيجة غير حاسمة.")
+                                } else {
+                                    handler.postAtTime(this, probe, android.os.SystemClock.uptimeMillis() + 400)
+                                }
+                            }
+                        } catch (error: Exception) {
+                            complete("\n\nتعذّر تنفيذ اختبارات DNS/WebRTC: ${error.message ?: "خطأ غير معروف"}")
+                        }
+                    }
+                }
+                handler.postAtTime(poll, probe, android.os.SystemClock.uptimeMillis() + 400)
+            }
+
+            override fun onReceivedError(
+                view: WebView,
+                request: WebResourceRequest,
+                error: android.webkit.WebResourceError
+            ) {
+                if (request.isForMainFrame) {
+                    complete("\n\nتعذّر تحميل صفحة فحص DNS/WebRTC: ${error.description}. النتيجة غير حاسمة.")
+                }
+            }
+        }
+        probe.loadDataWithBaseURL(
+            "https://dnsleak.dev/",
+            ProxyLeakTestPage.html(expectedHttpIp),
+            "text/html",
+            "UTF-8",
+            null
+        )
+    }
+
+    private fun formatProxyLeakReport(report: JSONObject): String {
+        val dns = report.optJSONObject("dns") ?: JSONObject()
+        val dnsStatus = dns.optString("status", "inconclusive")
+        val dnsHeadline = when (dnsStatus) {
+            "no_leak" -> "لم يرصد الاختبار انقساماً بين مجموعات خوادم DNS."
+            "split" -> "تحذير: رُصد انقسام في استعلامات DNS بين مجموعات خوادم مختلفة."
+            "inconclusive" -> "غير حاسم: لا تعتبر نتيجة DNS نجاحاً."
+            else -> "تعذّر تأكيد نتيجة DNS؛ لا تعتبر الاختبار ناجحاً."
+        }
+        val dnsCounts = if (dns.optInt("expectedLookups", 0) > 0) {
+            "الاستعلامات التي رُصدت: ${dns.optInt("lookups", 0)} من ${dns.optInt("expectedLookups", 0)}"
+        } else "عدد الاستعلامات غير متاح"
+        val resolverArray = dns.optJSONArray("resolvers")
+        val resolverLines = mutableListOf<String>()
+        if (resolverArray != null) {
+            for (i in 0 until resolverArray.length()) {
+                val item = resolverArray.optJSONObject(i) ?: continue
+                val location = listOf(item.optString("city"), item.optString("country"))
+                    .filter { it.isNotBlank() }.joinToString("، ")
+                resolverLines.add(
+                    "• ${item.optString("label", "Resolver غير معروف")}" +
+                        (if (location.isNotBlank()) " — $location" else "") +
+                        (if (item.optString("status").isNotBlank()) " — ${item.optString("status")}" else "")
+                )
+            }
+        }
+        val resolverText = if (resolverLines.isEmpty()) "لم تُحدّد خوادم DNS في هذه الجولة."
+            else resolverLines.joinToString("\n")
+        val dnsDetail = dns.optString("detail").takeIf { it.isNotBlank() } ?: "لا توجد تفاصيل إضافية."
+
+        val rtc = report.optJSONObject("webrtc") ?: JSONObject()
+        val rtcStatus = rtc.optString("status", "inconclusive")
+        val rtcHeadline = when (rtcStatus) {
+            "no_leak" -> "لم يظهر اختلاف في العناوين العامة التي أعادها STUN ضمن عائلة IP نفسها."
+            "leak" -> "تحذير مهم: ظهر عنوان عام مختلف عبر WebRTC عن عنوان HTTPS."
+            "possible" -> "تحذير: ظهر عنوان عام من عائلة IP مختلفة ويحتاج تحققاً إضافياً."
+            "local_exposure" -> "تحذير: ظهرت عناوين IP محلية مباشرة ضمن WebRTC."
+            "unavailable" -> "WebRTC غير متاح في بيئة الفحص؛ لم يُجرَ اختبار صالح."
+            else -> "غير حاسم: لم تتوفر أدلة كافية لإعلان أن WebRTC آمن."
+        }
+        val candidates = rtc.optJSONArray("candidates")
+        val candidateLines = mutableListOf<String>()
+        if (candidates != null) {
+            for (i in 0 until candidates.length()) {
+                val item = candidates.optJSONObject(i) ?: continue
+                candidateLines.add("• ${item.optString("type")}: ${item.optString("address")} (${item.optString("protocol")})")
+            }
+        }
+        val candidateText = if (candidateLines.isEmpty()) "لم تُجمع ICE candidates."
+            else candidateLines.joinToString("\n")
+        val rtcDetail = rtc.optString("detail").takeIf { it.isNotBlank() } ?: "لا توجد تفاصيل إضافية."
+
+        return "\n\nاختبار DNS المستقل\nالحالة: $dnsHeadline\n$dnsCounts\nالخوادم التي رُصدت:\n$resolverText\nتفاصيل: $dnsDetail" +
+            "\n\nاختبار WebRTC / STUN المستقل\nالحالة: $rtcHeadline\nالعناوين المرصودة:\n$candidateText\nتفاصيل: $rtcDetail" +
+            "\n\nملاحظة الخصوصية: استُخدمت خدمة dnsleak.dev لاكتشاف محللات DNS، وخادما STUN من Cloudflare وGoogle لاختبار WebRTC؛ يمكن لهذه الجهات رؤية عنوان الاتصال العام أثناء الاختبار. فحص WebRTC هنا يجري في WebView تشخيصي مضمّن، وقد تختلف سياسة WebRTC عن محرك GeckoView الأساسي."
+    }
+
     private fun showTabs() {
         if (tabs.isEmpty()) return
         val rows = tabs.mapIndexed { i, tab -> "${i + 1}. ${tab.title.take(38)}" }.toMutableList()
