@@ -413,17 +413,65 @@ class MainActivity : Activity() {
     }
 
     private fun switchProfile(profileId: String) {
-        if (!ProfileContexts.select(this, profileId)) {
-            toast("تعذّر اختيار ملف التصفح")
+        if (profileId == ProfileContexts.activeId(this)) return
+        // Block browser requests before changing the profile or its proxy route.
+        proxyRequiredButUnavailable = true
+        geckoController?.stop()
+        val preferences = getSharedPreferences(PREFS, MODE_PRIVATE)
+        val tunnelPresent = preferences.getBoolean("vpn_tunnel_present", false) || GhaderVpnService.isActive
+
+        fun finishSwitch() {
+            if (!ProfileContexts.select(this, profileId)) {
+                proxyRequiredButUnavailable = true
+                toast("تعذّر اختيار ملف التصفح؛ بقي الاتصال محجوباً")
+                return
+            }
+            privateBrowsingEnabled = false
+            privateContextId = null
+            geckoController?.destroy()
+            geckoController = null
+            initializeGeckoController()
+
+            val profileProxy = ProxyProfiles.active(this)
+            when {
+                profileProxy != null -> {
+                    proxyRequiredButUnavailable = true
+                    activateVpnProfile(profileProxy)
+                }
+                ProxyProfiles.isRequired(this) -> {
+                    proxyRequiredButUnavailable = true
+                    toast("هذا الملف يتطلب بروكسياً محفوظاً لكنه غير متاح؛ بقي التصفح محجوباً")
+                }
+                else -> {
+                    proxyRequiredButUnavailable = false
+                    addTab(HOME)
+                    toast("تم تبديل ملف التصفح؛ البروكسي والبيانات محفوظان بشكل مستقل")
+                }
+            }
+        }
+
+        if (!tunnelPresent) {
+            finishSwitch()
             return
         }
-        privateBrowsingEnabled = false
-        privateContextId = null
-        geckoController?.destroy()
-        geckoController = null
-        initializeGeckoController()
-        if (!proxyTrafficBlocked()) addTab(HOME)
-        toast("تم تبديل ملف التصفح؛ بيانات المواقع منفصلة حسب الملف")
+
+        stopGhaderVpn()
+        val handler = Handler(Looper.getMainLooper())
+        val deadline = android.os.SystemClock.uptimeMillis() + 8_000
+        val poll = object : Runnable {
+            override fun run() {
+                val stillPresent = preferences.getBoolean("vpn_tunnel_present", false) || GhaderVpnService.isActive
+                if (!stillPresent) {
+                    finishSwitch()
+                } else if (android.os.SystemClock.uptimeMillis() < deadline) {
+                    handler.postDelayed(this, 150)
+                } else {
+                    proxyRequiredButUnavailable = true
+                    toast("لم يتأكد إيقاف VPN؛ لم نبدّل الملف وأبقينا التصفح محجوباً")
+                }
+            }
+        }
+        handler.post(poll)
     }
 
     private fun togglePrivateBrowsing() {
@@ -470,6 +518,7 @@ class MainActivity : Activity() {
         rows.add("＋ إضافة بروكسي SOCKS5")
 
         AlertDialog.Builder(this).setTitle("🌐 Ghader Proxy Manager")
+            .setMessage("قائمة البروكسيات مستقلة لكل ملف تصفح. اختر بروكسياً لتفعيله، أو اجلب بيانات الاتصال والموقع بعد نجاح الاتصال.")
             .setItems(rows.toTypedArray()) { _, index ->
                 when {
                     index == profiles.size -> showAddProxyDialog()
@@ -480,7 +529,7 @@ class MainActivity : Activity() {
                     }
                 }
             }
-            .setNeutralButton("فحص الاتصال والموقع") { _, _ ->
+            .setNeutralButton("جلب بيانات البروكسي وفحص الاتصال") { _, _ ->
                 val active = ProxyProfiles.active(this)
                 if (active == null) toast("أضف بروكسي وفعّله أولاً") else testProxy(active)
             }
