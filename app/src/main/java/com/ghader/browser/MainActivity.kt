@@ -423,9 +423,9 @@ class MainActivity : Activity() {
                 7 -> showDownloadsInfo()
                 8 -> showProxyManager()
                 9 -> showClearDataDialog()
-                10 -> showProtection()
-                11 -> showSettings()
-                12 -> heroBanner?.let { banner -> banner.visibility = if (banner.visibility == View.VISIBLE) View.GONE else View.VISIBLE }
+                10 -> heroBanner?.let { banner -> banner.visibility = if (banner.visibility == View.VISIBLE) View.GONE else View.VISIBLE }
+                11 -> showProtection()
+                12 -> showSettings()
                 13 -> toggleCurrentSiteBlock()
                 14 -> finish()
             }
