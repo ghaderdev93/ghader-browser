@@ -26,9 +26,37 @@ internal object ProxyProfiles {
     @Volatile private var activeRelay: LocalProxyRelay? = null
     private const val STORE_KEY = "proxy_profiles_v1"
     private const val ACTIVE_KEY = "active_proxy_name"
+    private const val REQUIRED_KEY = "proxy_required"
+
+    private fun profileKey(context: Context, base: String): String =
+        "${base}_${ProfileContexts.activeId(context)}"
+
+    private fun storedValue(context: Context, base: String, fallback: String): String {
+        val scoped = profileKey(context, base)
+        val current = SecureStorage.getString(context, scoped, "")
+        if (current.isNotEmpty()) return current
+        if (ProfileContexts.activeId(context) == "ghader-profile-default") {
+            val legacy = SecureStorage.getString(context, base, "")
+            if (legacy.isNotEmpty()) {
+                SecureStorage.putString(context, scoped, legacy)
+                return legacy
+            }
+        }
+        return fallback
+    }
+
+    private fun preferences(context: Context) =
+        context.getSharedPreferences("ghader_browser_settings", Context.MODE_PRIVATE)
+
+    private fun activeName(context: Context): String? {
+        val key = profileKey(context, ACTIVE_KEY)
+        return preferences(context).getString(key, null)
+            ?: if (ProfileContexts.activeId(context) == "ghader-profile-default")
+                preferences(context).getString(ACTIVE_KEY, null) else null
+    }
 
     fun load(context: Context): List<ProxyProfile> = runCatching {
-        val array = JSONArray(SecureStorage.getString(context, STORE_KEY, "[]"))
+        val array = JSONArray(storedValue(context, STORE_KEY, "[]"))
         List(array.length()) { index ->
             val item = array.getJSONObject(index)
             ProxyProfile(item.optString("name"), item.optString("host"), item.optInt("port"),
@@ -36,22 +64,24 @@ internal object ProxyProfiles {
         }
     }.getOrDefault(emptyList())
 
-    private fun preferences(context: Context) =
-        context.getSharedPreferences("ghader_browser_settings", Context.MODE_PRIVATE)
-
     fun active(context: Context): ProxyProfile? {
-        val name = preferences(context).getString(ACTIVE_KEY, null) ?: return null
+        val name = activeName(context) ?: return null
         return load(context).firstOrNull { it.name == name }
     }
 
-    fun isRequired(context: Context): Boolean = preferences(context).getBoolean("proxy_required", false)
+    fun isRequired(context: Context): Boolean {
+        val key = profileKey(context, REQUIRED_KEY)
+        if (preferences(context).contains(key)) return preferences(context).getBoolean(key, false)
+        return ProfileContexts.activeId(context) == "ghader-profile-default" &&
+            preferences(context).getBoolean(REQUIRED_KEY, false)
+    }
 
     fun isRelayReady(): Boolean = activeRelay != null
 
     fun save(context: Context, profile: ProxyProfile) {
         val settings = preferences(context)
         require(!(settings.getBoolean("vpn_tunnel_present", false) &&
-            settings.getString(ACTIVE_KEY, null) == profile.name)) {
+            activeName(context) == profile.name)) {
             "أوقف نفق VPN قبل تعديل ملف البروكسي النشط"
         }
         val profiles = load(context).filterNot { it.name == profile.name }.toMutableList()
@@ -61,18 +91,18 @@ internal object ProxyProfiles {
             array.put(JSONObject().put("name", p.name).put("host", p.host).put("port", p.port)
                 .put("type", p.type).put("username", p.username).put("password", p.password))
         }
-        SecureStorage.putString(context, STORE_KEY, array.toString())
+        SecureStorage.putString(context, profileKey(context, STORE_KEY), array.toString())
     }
 
     fun activate(context: Context, profile: ProxyProfile, callback: (String?) -> Unit) {
         val settings = preferences(context)
         val tunnelPresent = settings.getBoolean("vpn_tunnel_present", false)
-        val activeName = settings.getString(ACTIVE_KEY, null)
-        if (tunnelPresent && activeName != profile.name) {
+        val selectedActiveName = activeName(context)
+        if (tunnelPresent && selectedActiveName != profile.name) {
             callback("أوقف نفق VPN قبل تغيير ملف البروكسي النشط")
             return
         }
-        settings.edit().putString(ACTIVE_KEY, profile.name).putBoolean("proxy_required", true).apply()
+        settings.edit().putString(profileKey(context, ACTIVE_KEY), profile.name).putBoolean(profileKey(context, REQUIRED_KEY), true).apply()
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE)) {
             callback("ميزة Proxy Override غير مدعومة في إصدار WebView المثبت")
             return
@@ -110,16 +140,16 @@ internal object ProxyProfiles {
         }
         val settings = preferences(context)
         val tunnelPresent = settings.getBoolean("vpn_tunnel_present", false)
-        val activeName = settings.getString(ACTIVE_KEY, null)
-        if (tunnelPresent && activeName != profile.name) {
+        val selectedActiveName = activeName(context)
+        if (tunnelPresent && selectedActiveName != profile.name) {
             callback("أوقف نفق VPN قبل تغيير ملف البروكسي النشط")
             return
         }
         fun commitSelection() {
             activeRelay?.close()
             activeRelay = null
-            settings.edit().putString(ACTIVE_KEY, profile.name)
-                .putBoolean("proxy_required", true).apply()
+            settings.edit().putString(profileKey(context, ACTIVE_KEY), profile.name)
+                .putBoolean(profileKey(context, REQUIRED_KEY), true).apply()
             callback(null)
         }
         if (WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE)) {
@@ -143,7 +173,7 @@ internal object ProxyProfiles {
             // explicitly clear the saved fail-closed requirement and recover browsing.
             activeRelay?.close()
             activeRelay = null
-            preferences(context).edit().remove(ACTIVE_KEY).putBoolean("proxy_required", false).apply()
+            preferences(context).edit().remove(profileKey(context, ACTIVE_KEY)).putBoolean(profileKey(context, REQUIRED_KEY), false).apply()
             callback(null)
             return
         }
@@ -151,7 +181,7 @@ internal object ProxyProfiles {
             ProxyController.getInstance().clearProxyOverride(proxyMainExecutor, Runnable {
                 activeRelay?.close()
                 activeRelay = null
-                preferences(context).edit().remove(ACTIVE_KEY).putBoolean("proxy_required", false).apply()
+                preferences(context).edit().remove(profileKey(context, ACTIVE_KEY)).putBoolean(profileKey(context, REQUIRED_KEY), false).apply()
                 callback(null)
             })
         } catch (error: Exception) {
