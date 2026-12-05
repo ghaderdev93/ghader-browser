@@ -519,8 +519,11 @@ class MainActivity : Activity() {
         }.toMutableList()
         rows.add("＋ إضافة بروكسي SOCKS5")
 
-        AlertDialog.Builder(this).setTitle("🌐 Ghader Proxy Manager")
-            .setMessage("قائمة البروكسيات مستقلة لكل ملف تصفح. اختر بروكسياً لتفعيله، أو اجلب بيانات الاتصال والموقع بعد نجاح الاتصال.")
+        // AlertDialog cannot reliably display setMessage and setItems together:
+        // the message was replacing the selectable list on Android devices.
+        // Keep the guidance in the title so the proxy list and Add row remain visible.
+        AlertDialog.Builder(this)
+            .setTitle("🌐 Ghader Proxy Manager\nاختر بروكسياً أو أضف اتصالاً جديداً")
             .setItems(rows.toTypedArray()) { _, index ->
                 when {
                     index == profiles.size -> showAddProxyDialog()
@@ -537,7 +540,8 @@ class MainActivity : Activity() {
             .setPositiveButton("تصفح عادي بدون بروكسي") { _, _ ->
                 stopVpnAndDisconnect()
             }
-            .setNegativeButton("إغلاق", null).show()
+            .setNegativeButton("إغلاق", null)
+            .show()
     }
 
 
