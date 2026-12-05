@@ -256,7 +256,8 @@ class MainActivity : Activity() {
             GhaderGeckoRuntime.get(this), geckoView,
             privateContextId ?: ProfileContexts.activeContextId(this),
             privateBrowsingEnabled,
-            networkAllowed = { !proxyTrafficBlocked() }
+            networkAllowed = { !proxyTrafficBlocked() },
+            siteNavigationAllowed = { url -> !isSiteHostBlocked(url) }
         ).also { controller ->
             controller.onActiveTabChanged = { tab ->
                 address.setText(tab?.url ?: "")
@@ -347,6 +348,30 @@ class MainActivity : Activity() {
         if (current() != null) geckoController?.navigate(target) else addTab(target)
     }
 
+    private fun siteHost(url: String): String? = runCatching { Uri.parse(url).host?.lowercase() }.getOrNull()
+
+    private fun isSiteHostBlocked(url: String): Boolean {
+        val host = siteHost(url) ?: return false
+        val blocked = getSharedPreferences(PREFS, MODE_PRIVATE).getStringSet("blocked_site_hosts", emptySet()) ?: emptySet()
+        return blocked.contains(host)
+    }
+
+    private fun toggleCurrentSiteBlock() {
+        val host = siteHost(current()?.url ?: address.text.toString())
+        if (host.isNullOrBlank()) { toast("لا يوجد موقع صالح في التبويب الحالي"); return }
+        val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
+        val blocked = (prefs.getStringSet("blocked_site_hosts", emptySet()) ?: emptySet()).toMutableSet()
+        if (blocked.remove(host)) {
+            prefs.edit().putStringSet("blocked_site_hosts", blocked).apply()
+            toast("تم إلغاء حظر التنقل إلى $host")
+        } else {
+            blocked.add(host)
+            prefs.edit().putStringSet("blocked_site_hosts", blocked).apply()
+            geckoController?.stop()
+            toast("تم حظر التنقل إلى $host داخل المتصفح")
+        }
+    }
+
     private fun searchUrl(query: String): String {
         val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
         val provider = prefs.getString("search_provider", "DuckDuckGo") ?: "DuckDuckGo"
@@ -373,6 +398,7 @@ class MainActivity : Activity() {
             "▱  إظهار/إخفاء لافتة تصفّح بثقة",
             "🛡  الحماية والخصوصية",
             "⚙  إعدادات المتصفح",
+            "🚫  حظر/إلغاء حظر الموقع الحالي",
             "إغلاق المتصفح"
         )
         AlertDialog.Builder(this).setTitle("GHADER BROWSER").setItems(entries) { _, which ->
@@ -390,7 +416,8 @@ class MainActivity : Activity() {
                 10 -> showProtection()
                 11 -> showSettings()
                 12 -> heroBanner?.let { banner -> banner.visibility = if (banner.visibility == View.VISIBLE) View.GONE else View.VISIBLE }
-                13 -> finish()
+                13 -> toggleCurrentSiteBlock()
+                14 -> finish()
             }
         }.setNegativeButton("إغلاق القائمة", null).show()
     }
