@@ -24,6 +24,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          ref: cromite-engine-migration
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
