@@ -124,8 +124,18 @@ class MainActivity : Activity() {
             setBackgroundColor(BG)
         }
         root.setOnApplyWindowInsetsListener { view, insets ->
-            val bars = insets.getInsets(android.view.WindowInsets.Type.systemBars() or android.view.WindowInsets.Type.displayCutout())
-            view.setPadding(dp(10) + bars.left, dp(4) + bars.top, dp(10) + bars.right, dp(4) + bars.bottom)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                val bars = insets.getInsets(android.view.WindowInsets.Type.systemBars() or android.view.WindowInsets.Type.displayCutout())
+                view.setPadding(dp(10) + bars.left, dp(4) + bars.top, dp(10) + bars.right, dp(4) + bars.bottom)
+            } else {
+                @Suppress("DEPRECATION")
+                view.setPadding(
+                    dp(10) + insets.systemWindowInsetLeft,
+                    dp(4) + insets.systemWindowInsetTop,
+                    dp(10) + insets.systemWindowInsetRight,
+                    dp(4) + insets.systemWindowInsetBottom
+                )
+            }
             insets
         }
         val top = LinearLayout(this).apply {
@@ -220,8 +230,8 @@ class MainActivity : Activity() {
         pageHost.addView(geckoView, FrameLayout.LayoutParams(-1, -1))
         initializeGeckoController()
         val pageParams = LinearLayout.LayoutParams(-1, 0, 1f)
-        pageParams.topMargin = dp(12)
-        pageParams.bottomMargin = dp(10)
+        pageParams.topMargin = dp(3)
+        pageParams.bottomMargin = dp(3)
         root.addView(pageHost, pageParams)
 
         val bottom = LinearLayout(this).apply {
