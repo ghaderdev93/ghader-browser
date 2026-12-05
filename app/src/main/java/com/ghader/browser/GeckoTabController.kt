@@ -128,7 +128,7 @@ internal class GeckoTabController(
                 session: GeckoSession,
                 request: GeckoSession.NavigationDelegate.LoadRequest
             ): GeckoResult<AllowOrDeny>? {
-                return if (networkAllowed() && GeckoNavigationPolicy.isAllowed(request.uri)) {
+                return if (networkAllowed() && GeckoNavigationPolicy.isAllowed(request.uri) && siteNavigationAllowed(request.uri)) {
                     null
                 } else {
                     GeckoResult.deny()
