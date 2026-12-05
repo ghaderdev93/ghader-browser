@@ -91,8 +91,36 @@ class MainActivity : Activity() {
             proxyRequiredButUnavailable = true
             toast("البروكسي مطلوب لكن ملفه غير متاح. افتح مدير البروكسي لإصلاحه أو فصله.")
         } else {
-            addTab(HOME)
+            addTab(savedInstanceState?.getString("ghader_restore_url")?.takeIf { it.isNotBlank() } ?: HOME)
         }
+    }
+
+    private fun currentBrowserLanguage(): String {
+        val saved = getSharedPreferences(PREFS, MODE_PRIVATE).getString("browser_language", "system") ?: "system"
+        return if (saved == "system") java.util.Locale.getDefault().language else saved
+    }
+
+    private fun uiText(value: String): String {
+        if (currentBrowserLanguage() != "en") return value
+        val translations = mapOf(
+            "اذهب" to "Go", "رجوع" to "Back", "تقدم" to "Forward", "تحديث" to "Reload", "التبويبات" to "Tabs", "جديد" to "New",
+            "ابحث في Google أو اكتب عنوان الموقع" to "Search or enter website address",
+            "＋  تبويب جديد" to "＋  New tab", "✨  جلسة نظيفة جديدة" to "✨  New clean session",
+            "🕶  إيقاف التصفح الخاص" to "🕶  Turn off private browsing", "🕶  تشغيل التصفح الخاص" to "🕶  Turn on private browsing",
+            "▣  التبويبات وإغلاق التبويب الحالي" to "▣  Tabs and close current tab", "👤  ملفات التصفح" to "👤  Browser profiles",
+            "☆  المفضلة" to "☆  Bookmarks", "◷  سجل التصفح" to "◷  History", "⇩  التنزيلات" to "⇩  Downloads",
+            "🌐  مدير البروكسي" to "🌐  Proxy manager", "⌫  حذف بيانات التصفح" to "⌫  Clear browsing data",
+            "▱  إظهار/إخفاء لافتة تصفّح بثقة" to "▱  Show/hide privacy banner", "🛡  الحماية والخصوصية" to "🛡  Security & privacy",
+            "⚙  إعدادات المتصفح" to "⚙  Browser settings", "🚫  حظر/إلغاء حظر الموقع الحالي" to "🚫  Block/unblock current site",
+            "إغلاق المتصفح" to "Exit browser", "إغلاق القائمة" to "Close menu",
+            "محرك البحث" to "Search engine", "هوية الجهاز (User-Agent)" to "Device identity (User-Agent)",
+            "حجم النص داخل المواقع" to "Website text size", "لغة المتصفح" to "Browser language",
+            "مدير البروكسي وإعداداته" to "Proxy manager and settings", "ملفات الأجهزة" to "Device profiles",
+            "حالة Ghader VPN" to "Ghader VPN status", "إعدادات Ghader Browser" to "Ghader Browser settings",
+            "العربية" to "Arabic", "اتباع لغة النظام تلقائياً" to "Follow system language",
+            "تصفّح بثقة" to "Browse with confidence", "خصوصيتك أولاً" to "Your privacy first"
+        )
+        return translations[value] ?: value
     }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
@@ -102,7 +130,7 @@ class MainActivity : Activity() {
 
     private fun label(text: String, size: Float, color: Int, bold: Boolean = false): TextView =
         TextView(this).apply {
-            this.text = text
+            this.text = uiText(text)
             textSize = size
             setTextColor(color)
             if (bold) setTypeface(typeface, Typeface.BOLD)
@@ -119,6 +147,7 @@ class MainActivity : Activity() {
 
     private fun buildInterface() {
         val root = LinearLayout(this).apply {
+            layoutDirection = if (currentBrowserLanguage() == "en") View.LAYOUT_DIRECTION_LTR else View.LAYOUT_DIRECTION_RTL
             orientation = LinearLayout.VERTICAL
             setPadding(dp(10), dp(4), dp(10), dp(4))
             setBackgroundColor(BG)
@@ -411,7 +440,7 @@ class MainActivity : Activity() {
             "🚫  حظر/إلغاء حظر الموقع الحالي",
             "إغلاق المتصفح"
         )
-        AlertDialog.Builder(this).setTitle("GHADER BROWSER").setItems(entries) { _, which ->
+        AlertDialog.Builder(this).setTitle("GHADER BROWSER").setItems(entries.map { uiText(it) }.toTypedArray()) { _, which ->
             when (which) {
                 0 -> addTab(HOME)
                 1 -> startCleanSession()
@@ -1205,17 +1234,10 @@ class MainActivity : Activity() {
 
     private fun showSettings() {
         val options = arrayOf(
-            "محرك البحث",
-            "هوية الجهاز (User-Agent)",
-            "حجم النص داخل المواقع",
-            "لغة المتصفح",
-            "مدير البروكسي وإعداداته",
-            "ملفات الأجهزة",
-            "حذف بيانات التصفح",
-            "الحماية والخصوصية",
-            "حالة Ghader VPN"
-        )
-        AlertDialog.Builder(this).setTitle("إعدادات Ghader Browser").setItems(options) { _, index ->
+            "محرك البحث", "هوية الجهاز (User-Agent)", "حجم النص داخل المواقع", "لغة المتصفح",
+            "مدير البروكسي وإعداداته", "ملفات الأجهزة", "حذف بيانات التصفح", "الحماية والخصوصية", "حالة Ghader VPN"
+        ).map { uiText(it) }.toTypedArray()
+        AlertDialog.Builder(this).setTitle(uiText("إعدادات Ghader Browser")).setItems(options) { _, index ->
             when (index) {
                 0 -> chooseSearchProvider()
                 1 -> chooseUserAgent()
@@ -1279,13 +1301,13 @@ class MainActivity : Activity() {
         val choices = arrayOf("العربية", "English", "اتباع لغة النظام تلقائياً")
         val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
         val selected = when (prefs.getString("browser_language", "system")) { "ar" -> 0; "en" -> 1; else -> 2 }
-        AlertDialog.Builder(this).setTitle("لغة المتصفح")
-            .setSingleChoiceItems(choices, selected) { dialog, which ->
+        AlertDialog.Builder(this).setTitle(uiText("لغة المتصفح"))
+            .setSingleChoiceItems(choices.map { uiText(it) }.toTypedArray(), selected) { dialog, which ->
                 val value = when (which) { 0 -> "ar"; 1 -> "en"; else -> "system" }
                 prefs.edit().putString("browser_language", value).apply()
                 dialog.dismiss()
-                toast("تم حفظ تفضيل اللغة؛ ترجمة جميع نصوص الواجهة لم تكتمل بعد.")
-            }.setNegativeButton("إغلاق", null).show()
+                recreate()
+            }.setNegativeButton(uiText("إغلاق"), null).show()
     }
 
     private fun chooseDeviceProfile() {
@@ -1373,7 +1395,12 @@ class MainActivity : Activity() {
         List(array.length()) { array.getString(it) }
     } catch (_: Exception) { emptyList() }
 
-    private fun toast(message: String) = Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
+    private fun toast(message: String) = Toast.makeText(this, uiText(message), Toast.LENGTH_SHORT).show()
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putString("ghader_restore_url", current()?.url ?: address.text.toString())
+        super.onSaveInstanceState(outState)
+    }
 
     @Deprecated("Deprecated in Android")
     override fun onBackPressed() {
