@@ -22,4 +22,24 @@ internal object GhaderGeckoRuntime {
             }
         }
     }
+
+    /** Apply browser language and GeckoView's native privacy controls to the live runtime. */
+    fun applyBrowserPreferences(context: Context) {
+        val activeRuntime = runtime ?: return
+        val prefs = context.getSharedPreferences("ghader_browser_settings", Context.MODE_PRIVATE)
+        val savedLanguage = prefs.getString("browser_language", "system") ?: "system"
+        val locale = when (savedLanguage) {
+            "ar" -> "ar"
+            "en" -> "en-US"
+            else -> java.util.Locale.getDefault().toLanguageTag()
+        }
+        val fingerprintProtection = prefs.getBoolean("fingerprinting_protection", true)
+        val globalPrivacyControl = prefs.getBoolean("gpc_enabled", true)
+        activeRuntime.settings.apply {
+            setLocales(arrayOf(locale))
+            setFingerprintingProtection(fingerprintProtection)
+            setFingerprintingProtectionPrivateBrowsing(true)
+            setGlobalPrivacyControl(globalPrivacyControl)
+        }
+    }
 }
