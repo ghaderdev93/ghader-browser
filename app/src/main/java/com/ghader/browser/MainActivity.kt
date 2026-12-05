@@ -1213,7 +1213,7 @@ class MainActivity : Activity() {
                 setPadding(0, dp(3), 0, dp(12))
             })
         }
-        fun control(title: String, click: () -> Unit, primary: Boolean = false) {
+        fun control(title: String, primary: Boolean = false, click: () -> Unit) {
             val view = action(title, click, primary)
             val params = LinearLayout.LayoutParams(-1, -2)
             params.bottomMargin = dp(8)
@@ -1245,18 +1245,18 @@ class MainActivity : Activity() {
             protectionDialog.dismiss()
             showProtection()
         }
-        control("فحص البروكسي وDNS وWebRTC", {
+        control("فحص البروكسي وDNS وWebRTC", primary = true) {
             protectionDialog.dismiss()
             if (proxy != null && vpnReady) confirmProxyDiagnostics(proxy) else showProxyManager()
-        }, true)
-        control("إدارة البروكسي", { protectionDialog.dismiss(); showProxyManager() })
-        control("حظر / إلغاء حظر الموقع الحالي", { protectionDialog.dismiss(); toggleCurrentSiteBlock() })
-        control("إعدادات VPN في Android", {
+        }
+        control("إدارة البروكسي") { protectionDialog.dismiss(); showProxyManager() }
+        control("حظر / إلغاء حظر الموقع الحالي") { protectionDialog.dismiss(); toggleCurrentSiteBlock() }
+        control("إعدادات VPN في Android") {
             protectionDialog.dismiss()
             runCatching { startActivity(Intent(Settings.ACTION_VPN_SETTINGS)) }
                 .onFailure { toast("تعذّر فتح إعدادات VPN في Android") }
-        })
-        control("حذف بيانات التصفح", { protectionDialog.dismiss(); showClearDataDialog() })
+        }
+        control("حذف بيانات التصفح") { protectionDialog.dismiss(); showClearDataDialog() }
 
         val scroll = ScrollView(this).apply { addView(content) }
         protectionDialog = AlertDialog.Builder(this)
