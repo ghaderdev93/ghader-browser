@@ -2,7 +2,7 @@ name: Android CI
 
 on:
   push:
-    branches: [ main ]
+    branches: [ main, cromite-engine-migration ]
   pull_request:
     branches: [ main ]
   workflow_dispatch:
@@ -12,7 +12,7 @@ permissions:
 
 jobs:
   build-debug:
-    name: Build current WebView baseline (not Cromite)
+    name: Build Ghader Android candidate (GeckoView)
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -40,10 +40,10 @@ jobs:
       - name: Build debug APK
         run: gradle --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
 
-      - name: Upload current WebView baseline APK
+      - name: Upload Ghader GeckoView debug candidate
         uses: actions/upload-artifact@v4
         with:
-          name: ghader-browser-webview-baseline-debug
+          name: ghader-browser-geckoview-debug-candidate
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 7
@@ -55,9 +55,9 @@ jobs:
           {
             echo "## Artifact identity"
             echo
-            echo "**This is the existing WebView-based Android app. It is not a Cromite/Chromium-engine Ghader build.**"
+            echo "**This is a GeckoView-based Ghader debug candidate. It is not a signed production release.**"
             echo
-            echo "This CI job runs unit tests, Android Lint, and a debug APK build only. Native Chromium integration and Ghader proxy acceptance tests remain separate release blockers."
+            echo "This CI job runs unit tests, Android Lint, and a debug APK build only. Physical-device VPN, proxy-routing, profile-isolation and leak-acceptance tests remain release blockers."
           } >> "$GITHUB_STEP_SUMMARY"
 
   audit-cromite-upstream:
