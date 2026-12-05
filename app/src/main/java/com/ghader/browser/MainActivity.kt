@@ -58,6 +58,7 @@ class MainActivity : Activity() {
     private lateinit var address: EditText
     private lateinit var progress: ProgressBar
     private lateinit var tabCount: TextView
+    private var heroBanner: FrameLayout? = null
 
     companion object {
         private const val HOME = "https://www.google.com"
@@ -119,8 +120,13 @@ class MainActivity : Activity() {
     private fun buildInterface() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(14), dp(8), dp(14), dp(8))
+            setPadding(dp(10), dp(4), dp(10), dp(4))
             setBackgroundColor(BG)
+        }
+        root.setOnApplyWindowInsetsListener { view, insets ->
+            val bars = insets.getInsets(android.view.WindowInsets.Type.systemBars() or android.view.WindowInsets.Type.displayCutout())
+            view.setPadding(dp(10) + bars.left, dp(4) + bars.top, dp(10) + bars.right, dp(4) + bars.bottom)
+            insets
         }
         val top = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -135,10 +141,11 @@ class MainActivity : Activity() {
         root.addView(top)
 
         val heroBanner = FrameLayout(this).apply {
-            background = rounded(PANEL, 20)
+            background = rounded(PANEL, 14)
             clipToOutline = true
-            elevation = dp(2).toFloat()
+            elevation = dp(1).toFloat()
         }
+        this.heroBanner = heroBanner
         val heroArtwork = android.widget.ImageView(this).apply {
             setImageResource(R.drawable.ghader_hero)
             scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
@@ -150,12 +157,18 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(18), dp(10), dp(18), dp(10))
         }
-        heroCopy.addView(label("تصفّح بثقة", 20f, WHITE, true))
-        heroCopy.addView(label("خصوصيتك أولاً، وتحكّمك دائماً", 12f, 0xFFD6E5F4.toInt()))
+        heroCopy.addView(label("تصفّح بثقة", 14f, WHITE, true))
+        heroCopy.addView(label("خصوصيتك أولاً", 10f, 0xFFD6E5F4.toInt()))
         val heroParams = FrameLayout.LayoutParams(-2, -1, Gravity.START or Gravity.CENTER_VERTICAL)
         heroBanner.addView(heroCopy, heroParams)
-        val bannerParams = LinearLayout.LayoutParams(-1, dp(112))
-        bannerParams.bottomMargin = dp(12)
+        val hideBanner = label("×", 20f, WHITE, true).apply {
+            gravity = Gravity.CENTER
+            setPadding(dp(12), 0, dp(12), 0)
+            setOnClickListener { heroBanner.visibility = View.GONE }
+        }
+        heroBanner.addView(hideBanner, FrameLayout.LayoutParams(dp(44), -1, Gravity.END))
+        val bannerParams = LinearLayout.LayoutParams(-1, dp(48))
+        bannerParams.bottomMargin = dp(5)
         root.addView(heroBanner, bannerParams)
 
         val searchCard = LinearLayout(this).apply {
@@ -357,6 +370,7 @@ class MainActivity : Activity() {
             "⇩  التنزيلات",
             "🌐  مدير البروكسي",
             "⌫  حذف بيانات التصفح",
+            "▱  إظهار/إخفاء لافتة تصفّح بثقة",
             "🛡  الحماية والخصوصية",
             "⚙  إعدادات المتصفح",
             "إغلاق المتصفح"
@@ -375,7 +389,8 @@ class MainActivity : Activity() {
                 9 -> showClearDataDialog()
                 10 -> showProtection()
                 11 -> showSettings()
-                12 -> finish()
+                12 -> heroBanner?.let { banner -> banner.visibility = if (banner.visibility == View.VISIBLE) View.GONE else View.VISIBLE }
+                13 -> finish()
             }
         }.setNegativeButton("إغلاق القائمة", null).show()
     }
@@ -1158,7 +1173,9 @@ class MainActivity : Activity() {
             "محرك البحث",
             "هوية الجهاز (User-Agent)",
             "حجم النص داخل المواقع",
-            "لغة الواجهة",
+            "لغة المتصفح",
+            "مدير البروكسي وإعداداته",
+            "ملفات الأجهزة",
             "حذف بيانات التصفح",
             "الحماية والخصوصية",
             "حالة Ghader VPN"
@@ -1169,9 +1186,11 @@ class MainActivity : Activity() {
                 1 -> chooseUserAgent()
                 2 -> chooseTextZoom()
                 3 -> chooseLanguage()
-                4 -> showClearDataDialog()
-                5 -> showProtection()
-                6 -> showVpnStatus()
+                4 -> showProxyManager()
+                5 -> chooseDeviceProfile()
+                6 -> showClearDataDialog()
+                7 -> showProtection()
+                8 -> showVpnStatus()
             }
         }.setNegativeButton("إغلاق", null).show()
     }
@@ -1222,9 +1241,29 @@ class MainActivity : Activity() {
     }
 
     private fun chooseLanguage() {
-        AlertDialog.Builder(this).setTitle("لغة الواجهة")
-            .setMessage("الواجهة الحالية عربية. تم تجهيز اسم التطبيق ليبقى Ghader Browser بالإنكليزية. ستتم إضافة ملفات ترجمة مستقلة للغات الأخرى في مرحلة التوطين التالية.")
-            .setPositiveButton("حسناً", null).show()
+        val choices = arrayOf("العربية", "English", "اتباع لغة النظام تلقائياً")
+        val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
+        val selected = when (prefs.getString("browser_language", "system")) { "ar" -> 0; "en" -> 1; else -> 2 }
+        AlertDialog.Builder(this).setTitle("لغة المتصفح")
+            .setSingleChoiceItems(choices, selected) { dialog, which ->
+                val value = when (which) { 0 -> "ar"; 1 -> "en"; else -> "system" }
+                prefs.edit().putString("browser_language", value).apply()
+                dialog.dismiss()
+                toast("تم حفظ تفضيل اللغة؛ ترجمة جميع نصوص الواجهة لم تكتمل بعد.")
+            }.setNegativeButton("إغلاق", null).show()
+    }
+
+    private fun chooseDeviceProfile() {
+        val choices = arrayOf("الجهاز الحقيقي (افتراضي)", "Samsung Galaxy S25 Ultra", "Samsung Galaxy S25 / S25+", "iPhone 17 Pro / Pro Max", "iPhone 17 / 17 Air", "iPhone 16 Pro / Pro Max", "iPhone 16 / 16 Plus")
+        val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
+        val selected = prefs.getInt("device_profile_index", 0).coerceIn(0, choices.lastIndex)
+        AlertDialog.Builder(this).setTitle("ملفات الأجهزة")
+            .setMessage("ملفات اختيارية لاختبار توافق العرض. اختيارها لا يغيّر شاشة الهاتف أو كثافة العرض الحقيقية، ولم تُفعّل محاكاة كاملة لخصائص iOS/Android.")
+            .setSingleChoiceItems(choices, selected) { dialog, which ->
+                prefs.edit().putInt("device_profile_index", which).apply()
+                dialog.dismiss()
+                toast(if (which == 0) "تم اختيار الجهاز الحقيقي" else "تم حفظ ملف الاختبار؛ خصائص المحاكاة الكاملة لم تُفعّل بعد")
+            }.setNegativeButton("إغلاق", null).show()
     }
 
     private fun showClearDataDialog() {
