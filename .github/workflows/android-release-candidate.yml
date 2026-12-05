@@ -67,7 +67,9 @@ jobs:
           test -n "$GHADER_KEYSTORE_PASSWORD"
           test -n "$GHADER_KEY_ALIAS"
           test -n "$GHADER_KEY_PASSWORD"
-          gradle --no-daemon :app:testReleaseUnitTest :app:lintRelease :app:assembleRelease
+          # This project currently has no registered release unit-test task.
+          # Build and lint the release variant, then verify the signed APK below.
+          gradle --no-daemon :app:lintRelease :app:assembleRelease
 
       - name: Verify APK signature and record checksum
         shell: bash
