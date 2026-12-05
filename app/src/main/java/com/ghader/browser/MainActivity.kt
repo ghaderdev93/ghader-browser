@@ -532,7 +532,7 @@ class MainActivity : Activity() {
             }
             .setNeutralButton("جلب بيانات البروكسي وفحص الاتصال") { _, _ ->
                 val active = ProxyProfiles.active(this)
-                if (active == null) toast("أضف بروكسي وفعّله أولاً") else testProxy(active)
+                if (active == null) toast("أضف بروكسي وفعّله أولاً") else confirmProxyDiagnostics(active)
             }
             .setPositiveButton("تصفح عادي بدون بروكسي") { _, _ ->
                 stopVpnAndDisconnect()
@@ -701,8 +701,17 @@ class MainActivity : Activity() {
         AlertDialog.Builder(this)
             .setTitle("تم الاتصال بالبروكسي")
             .setMessage("تم تأكيد تشغيل نفق SOCKS5. يمكنك الآن جلب بيانات عنوان IP الظاهر وموقعه ومزوّد الشبكة والتوقيت ومؤشرات المخاطر.")
-            .setPositiveButton("جلب بيانات البروكسي") { _, _ -> testProxy(active) }
+            .setPositiveButton("جلب بيانات البروكسي") { _, _ -> confirmProxyDiagnostics(active) }
             .setNegativeButton("لاحقاً", null)
+            .show()
+    }
+
+    private fun confirmProxyDiagnostics(profile: ProxyProfile) {
+        AlertDialog.Builder(this)
+            .setTitle("تنبيه الخصوصية قبل الفحص")
+            .setMessage("لفحص DNS وWebRTC سيُرسل التطبيق استعلامات اختبار إلى dnsleak.dev، وحزم STUN إلى خادمي Cloudflare وGoogle. تستطيع هذه الجهات رؤية عنوان الاتصال العام أثناء الاختبار. لن نرسل كلمات مرور البروكسي. هل تريد المتابعة؟")
+            .setPositiveButton("موافق — ابدأ الفحص") { _, _ -> testProxy(profile) }
+            .setNegativeButton("إلغاء", null)
             .show()
     }
 
