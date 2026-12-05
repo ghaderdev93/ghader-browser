@@ -45,19 +45,26 @@ internal object ProxyLeakTestPage {
         }).catch(() => null).finally(() => clearTimeout(timer));
       });
       await Promise.race([Promise.all(lookups), delay(5500)]);
-      await delay(1200);
 
-      const response = await fetch('/api/result/' + encodeURIComponent(created.testId), {
-        headers: { 'Accept': 'application/json' },
-        cache: 'no-store'
-      });
-      if (!response.ok) throw new Error('DNS test result HTTP ' + response.status);
-      const result = await response.json();
+      let result = null;
+      for (let attempt = 0; attempt < 3; attempt++) {
+        await delay(900);
+        const response = await fetch('/api/result/' + encodeURIComponent(created.testId), {
+          headers: { 'Accept': 'application/json' },
+          cache: 'no-store'
+        });
+        if (!response.ok) throw new Error('DNS test result HTTP ' + response.status);
+        result = await response.json();
+        if (Number(result.lookups || 0) >= created.hostnames.length) break;
+      }
       const groups = Array.isArray(result.groups) ? result.groups : [];
+      const observedLookups = Number(result.lookups || 0);
+      const complete = observedLookups >= created.hostnames.length;
       return {
-        status: result.verdict && result.verdict.status ? result.verdict.status : 'inconclusive',
-        detail: result.verdict && result.verdict.detail ? result.verdict.detail : '',
-        lookups: Number(result.lookups || 0),
+        status: complete && result.verdict && result.verdict.status ? result.verdict.status : 'inconclusive',
+        detail: (result.verdict && result.verdict.detail ? result.verdict.detail : '') +
+          (complete ? '' : ' — لم تصل كل استعلامات الاختبار إلى خادم الرصد، لذلك النتيجة غير حاسمة.'),
+        lookups: observedLookups,
         expectedLookups: created.hostnames.length,
         resolvers: groups.map(group => ({
           label: group.label || group.operator || 'Resolver غير معروف',
