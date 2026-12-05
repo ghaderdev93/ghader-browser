@@ -61,7 +61,6 @@ class MainActivity : Activity() {
     private var heroBanner: FrameLayout? = null
 
     companion object {
-        private const val HOME = "https://www.google.com"
         private const val HISTORY = "history"
         private const val BOOKMARKS = "bookmarks"
         private const val PREFS = "ghader_browser_settings"
@@ -91,13 +90,18 @@ class MainActivity : Activity() {
             proxyRequiredButUnavailable = true
             toast("البروكسي مطلوب لكن ملفه غير متاح. افتح مدير البروكسي لإصلاحه أو فصله.")
         } else {
-            addTab(savedInstanceState?.getString("ghader_restore_url")?.takeIf { it.isNotBlank() } ?: HOME)
+            addTab(savedInstanceState?.getString("ghader_restore_url")?.takeIf { it.isNotBlank() } ?: homeUrl())
         }
     }
 
     private fun currentBrowserLanguage(): String {
         val saved = getSharedPreferences(PREFS, MODE_PRIVATE).getString("browser_language", "system") ?: "system"
         return if (saved == "system") java.util.Locale.getDefault().language else saved
+    }
+
+    private fun homeUrl(): String {
+        val language = currentBrowserLanguage().ifBlank { "en" }
+        return "https://www.google.com/?hl=" + Uri.encode(language)
     }
 
     private fun uiText(value: String): String {
@@ -275,7 +279,7 @@ class MainActivity : Activity() {
         bottom.addView(bottomItem("▢", "التبويبات") { showTabs() }, LinearLayout.LayoutParams(0, dp(54), 1f))
         tabCount = label("1", 10f, ACCENT, true).apply { gravity = Gravity.CENTER }
         bottom.addView(tabCount, LinearLayout.LayoutParams(dp(18), dp(20)))
-        bottom.addView(bottomItem("＋", "جديد") { addTab(HOME) }, LinearLayout.LayoutParams(0, dp(54), 1f))
+        bottom.addView(bottomItem("＋", "جديد") { addTab(homeUrl()) }, LinearLayout.LayoutParams(0, dp(54), 1f))
         root.addView(bottom)
         setContentView(root)
     }
@@ -291,11 +295,16 @@ class MainActivity : Activity() {
 
     private fun initializeGeckoController() {
         geckoController?.destroy()
+        val runtime = GhaderGeckoRuntime.get(this)
+        GhaderGeckoRuntime.applyBrowserPreferences(this)
         geckoController = GeckoTabController(
-            GhaderGeckoRuntime.get(this), geckoView,
+            runtime, geckoView,
             privateContextId ?: ProfileContexts.activeContextId(this),
             privateBrowsingEnabled,
             networkAllowed = { !proxyTrafficBlocked() },
+            userAgentModeProvider = {
+                getSharedPreferences(PREFS, MODE_PRIVATE).getString("user_agent_mode", "mobile") ?: "mobile"
+            },
             siteNavigationAllowed = { url -> !isSiteHostBlocked(url) }
         ).also { controller ->
             controller.onActiveTabChanged = { tab ->
@@ -416,7 +425,7 @@ class MainActivity : Activity() {
         val provider = prefs.getString("search_provider", "DuckDuckGo") ?: "DuckDuckGo"
         val base = when (provider) {
             "Bing" -> "https://www.bing.com/search?q="
-            "Google" -> "https://www.google.com/search?q="
+            "Google" -> "https://www.google.com/search?hl=${Uri.encode(currentBrowserLanguage())}&q="
             else -> "https://duckduckgo.com/?q="
         }
         return base + Uri.encode(query)
@@ -442,7 +451,7 @@ class MainActivity : Activity() {
         )
         AlertDialog.Builder(this).setTitle("GHADER BROWSER").setItems(entries.map { uiText(it) }.toTypedArray()) { _, which ->
             when (which) {
-                0 -> addTab(HOME)
+                0 -> addTab(homeUrl())
                 1 -> startCleanSession()
                 2 -> togglePrivateBrowsing()
                 3 -> showTabs()
@@ -527,7 +536,7 @@ class MainActivity : Activity() {
                 }
                 else -> {
                     proxyRequiredButUnavailable = false
-                    addTab(HOME)
+                    addTab(homeUrl())
                     toast("تم تبديل ملف التصفح؛ البروكسي والبيانات محفوظان بشكل مستقل")
                 }
             }
@@ -570,7 +579,7 @@ class MainActivity : Activity() {
         geckoController?.destroy()
         geckoController = null
         initializeGeckoController()
-        if (!proxyTrafficBlocked()) addTab(HOME)
+        if (!proxyTrafficBlocked()) addTab(homeUrl())
         toast(
             if (privateBrowsingEnabled)
                 "بدأ التصفح الخاص؛ لا يُحفظ السجل أو المفضلة، وتُغلق بيانات الجلسة عند الخروج"
@@ -587,7 +596,7 @@ class MainActivity : Activity() {
             .setPositiveButton("بدء جلسة جديدة") { _, _ ->
                 geckoController?.destroy()
                 initializeGeckoController()
-                addTab(HOME)
+                addTab(homeUrl())
                 toast("أُغلقت التبويبات وبدأت جلسة جديدة؛ بيانات المواقع لم تُمسح")
             }.show()
     }
@@ -676,7 +685,7 @@ class MainActivity : Activity() {
                     ProxyProfiles.disconnect(this@MainActivity) { error ->
                         if (error == null) {
                             proxyRequiredButUnavailable = false
-                            if (tabs.isEmpty()) addTab(HOME)
+                            if (tabs.isEmpty()) addTab(homeUrl())
                             toast("تم فصل VPN والبروكسي؛ التصفح العادي متاح")
                         } else toast(error)
                     }
@@ -758,7 +767,7 @@ class MainActivity : Activity() {
                 val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
                 if (GhaderVpnService.isActive && prefs.getBoolean("vpn_tunnel_active", false)) {
                     proxyRequiredButUnavailable = false
-                    if (tabs.isEmpty()) addTab(HOME)
+                    if (tabs.isEmpty()) addTab(homeUrl())
                     if (showProxyReportAfterConnect) {
                         showProxyReportAfterConnect = false
                         showProxyConnectedActions()
@@ -1132,14 +1141,14 @@ class MainActivity : Activity() {
         val rows = tabs.mapIndexed { i, tab -> "${i + 1}. ${tab.title.take(38)}" }.toMutableList()
         rows.add("＋ فتح تبويب جديد")
         AlertDialog.Builder(this).setTitle("التبويبات (${tabs.size})").setItems(rows.toTypedArray()) { _, index ->
-            if (index == tabs.size) addTab(HOME) else geckoController?.selectTab(tabs[index].id)
+            if (index == tabs.size) addTab(homeUrl()) else geckoController?.selectTab(tabs[index].id)
         }.setNeutralButton("إغلاق التبويب الحالي") { _, _ -> closeCurrentTab() }
             .setNegativeButton("تم", null).show()
     }
 
     private fun closeCurrentTab() {
         if (tabs.size <= 1) {
-            withAvailableProxy { current()?.let { geckoController?.navigate(HOME, it.id) } }
+            withAvailableProxy { current()?.let { geckoController?.navigate(homeUrl(), it.id) } }
             return
         }
         current()?.let { geckoController?.closeTab(it.id) }
@@ -1181,55 +1190,73 @@ class MainActivity : Activity() {
     }
 
     private fun showProtection() {
-        val safe = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+        val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
         val proxy = ProxyProfiles.active(this)
+        val vpnReady = GhaderVpnService.isActive && prefs.getBoolean("vpn_tunnel_active", false)
         val proxyStatus = when {
-            proxy == null && !ProxyProfiles.isRequired(this) -> "وضع الاتصال المباشر محدد"
+            proxy == null && !ProxyProfiles.isRequired(this) -> "اتصال مباشر محدد — لا يوجد بروكسي نشط"
             proxy == null -> "البروكسي مطلوب لكن لا يوجد ملف نشط؛ التصفح محجوب"
-            proxy.type != "SOCKS5" -> "الملف ${proxy.name} ليس SOCKS5؛ نفق VPN الحالي لا يدعمه"
-            GhaderVpnService.isActive &&
-                getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean("vpn_tunnel_active", false) ->
-                "ملف SOCKS5 ${proxy.name} محفوظ؛ محرك VPN يعمل حالياً وتم تأكيد نشاط النفق"
-            else -> "ملف SOCKS5 ${proxy.name} محفوظ؛ لا يوجد تأكيد على نشاط النفق حالياً"
+            vpnReady -> "نفق SOCKS5 نشط ومؤكد للمتصفح"
+            else -> "ملف SOCKS5 محفوظ لكن نشاط النفق غير مؤكد"
         }
-        val message = """
-            حالة الحماية في Ghader Browser
+        val fingerprintOn = prefs.getBoolean("fingerprinting_protection", true)
+        val gpcOn = prefs.getBoolean("gpc_enabled", true)
 
-            ✓ فرض HTTPS على التنقل الرئيسي
-            ✓ منع Mixed Content
-            ✓ تعطيل الوصول إلى ملفات الجهاز من صفحات الويب
-            • إعدادات ملفات تعريف الارتباط وSafe Browsing الخاصة بـWebView لا تنطبق على GeckoView.
-            ✓ تشفير السجل والمفضلة وملفات البروكسي محلياً عبر Android Keystore
-            ✓ تعطيل نسخ بيانات التطبيق الاحتياطي
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(8), dp(18), dp(12))
+        }
+        fun info(title: String, detail: String) {
+            content.addView(label(title, 14f, NAVY, true))
+            content.addView(label(detail, 12f, MUTED).apply {
+                setPadding(0, dp(3), 0, dp(12))
+            })
+        }
+        fun control(title: String, click: () -> Unit, primary: Boolean = false) {
+            val view = action(title, click, primary)
+            val params = LinearLayout.LayoutParams(-1, -2)
+            params.bottomMargin = dp(8)
+            content.addView(view, params)
+        }
 
-            حالة البروكسي:
-            $proxyStatus
-            • وضع SOCKS5 المعتمد يستخدم خدمة Android VpnService مع محرك Hev.
-            • مسار VPN مقيّد بحزمة Ghader Browser وحدها؛ بقية تطبيقات الهاتف لا تدخل هذا النفق.
-            • يلزم عنوان IP رقمي لخادم SOCKS5 في مسار VPN الحالي.
-            • لا يُسمح ببدء التصفح في وضع البروكسي قبل تأكيد نشاط النفق.
-            • التصفح العادي لا يُفعّل إلا بعد اختيار المستخدم فصل البروكسي وإيقاف VPN.
+        info("حالة اتصال المتصفح", proxyStatus)
+        info("حماية بصمة المتصفح", if (fingerprintOn)
+            "مفعّلة عبر حماية GeckoView المدمجة. تقلل بعض إشارات البصمة ولا تجعل الجهاز مجهولاً."
+            else "متوقفة حالياً.")
+        info("إشارة Global Privacy Control", if (gpcOn)
+            "مفعّلة؛ ترسل للمواقع تفضيل عدم بيع أو مشاركة بيانات التتبع حيث تدعم المواقع هذه الإشارة."
+            else "متوقفة حالياً.")
+        info("حدود الفحص", "فحص DNS وWebRTC لا يُعد ناجحاً إلا بعد تشغيل الاختبار وظهور نتيجة فعلية. لا يوجد ضمان لإخفاء الهوية أو منع كل وسائل التعرف.")
 
-            حدود واختبارات لم تكتمل:
-            ✓ محرك التصفح الرئيسي والتبويبات يعملان الآن عبر GeckoView.
-            ✓ حذف بيانات المواقع وملفات الارتباط عبر GeckoView بعد إغلاق الجلسات؛ يحتاج تحققاً على الجهاز.
-            ✓ التنزيلات غير المدارة محجوبة حالياً بدلاً من إرسالها عبر مسار قد يتجاوز VPN؛ حفظ التنزيلات المحمي قيد التطوير.
-            • لم يكتمل بعد اختبار ميداني لتسرب DNS وIPv6 وUDP وWebRTC.
-            • لم يُختبر سلوك انقطاع الخدمة أو قتل عملية التطبيق وإعادة تشغيل الهاتف على جهاز فعلي.
-            • لم يكتمل عزل ملفات تعريف الارتباط والتخزين لكل ملف شخصي أو وضع التصفح الخاص.
-            • لا يوجد ضمان لإخفاء الهوية أو تجاوز أنظمة كشف المواقع.
+        control(if (fingerprintOn) "إيقاف حماية البصمة" else "تشغيل حماية البصمة") {
+            prefs.edit().putBoolean("fingerprinting_protection", !fingerprintOn).apply()
+            GhaderGeckoRuntime.applyBrowserPreferences(this)
+            geckoController?.reload()
+            toast(if (fingerprintOn) "تم إيقاف حماية البصمة" else "تم تشغيل حماية البصمة")
+        }
+        control(if (gpcOn) "إيقاف Global Privacy Control" else "تشغيل Global Privacy Control") {
+            prefs.edit().putBoolean("gpc_enabled", !gpcOn).apply()
+            GhaderGeckoRuntime.applyBrowserPreferences(this)
+            geckoController?.reload()
+            toast(if (gpcOn) "تم إيقاف إشارة الخصوصية" else "تم تشغيل إشارة الخصوصية")
+        }
+        control("فحص البروكسي وDNS وWebRTC", {
+            if (proxy != null && vpnReady) confirmProxyDiagnostics(proxy) else showProxyManager()
+        }, true)
+        control("إدارة البروكسي", { showProxyManager() })
+        control("حظر / إلغاء حظر الموقع الحالي", { toggleCurrentSiteBlock() })
+        control("إعدادات VPN في Android", {
+            runCatching { startActivity(Intent(Settings.ACTION_VPN_SETTINGS)) }
+                .onFailure { toast("تعذّر فتح إعدادات VPN في Android") }
+        })
+        control("حذف بيانات التصفح", { showClearDataDialog() })
 
-            حماية إضافية عند توقف خدمة VPN:
-            افتح إعدادات VPN في Android، واختر Ghader Browser ثم فعّل Always-on VPN و«حظر الاتصالات بدون VPN» إذا أتاحهما النظام. هذه خيارات نظام لا يستطيع التطبيق تفعيلها تلقائياً، ويجب التحقق من أثرها على وضع VPN المقيّد بالتطبيق.
-
-            لا تعتبر حالة البناء الناجح بديلاً عن اختبارات الشبكة الفعلية على الهاتف.
-        """.trimIndent().trimIndent()
-        AlertDialog.Builder(this).setTitle("🛡 الحماية والخصوصية").setMessage(message)
-            .setNeutralButton("إعدادات VPN في Android") { _, _ ->
-                runCatching { startActivity(Intent(Settings.ACTION_VPN_SETTINGS)) }
-                    .onFailure { toast("تعذّر فتح إعدادات VPN في Android") }
-            }
-            .setPositiveButton("حسناً", null).show()
+        val scroll = ScrollView(this).apply { addView(content) }
+        AlertDialog.Builder(this)
+            .setTitle("🛡 الحماية والخصوصية")
+            .setView(scroll)
+            .setPositiveButton("إغلاق", null)
+            .show()
     }
 
     private fun showSettings() {
@@ -1265,24 +1292,16 @@ class MainActivity : Activity() {
     }
 
     private fun chooseUserAgent() {
-        val choices = arrayOf("Android Phone — افتراضي", "Android Tablet", "Desktop — سطح مكتب")
-        val current = getSharedPreferences(PREFS, MODE_PRIVATE).getString("user_agent_mode", "mobile")
-        val selected = when (current) { "tablet" -> 1; "desktop" -> 2; else -> 0 }
-        AlertDialog.Builder(this).setTitle("هوية الجهاز").setMessage("تغيير User-Agent لا يغيّر بصمة الجهاز أو دقة الشاشة الحقيقية، وقد لا تتوافق بعض المواقع مع المحاكاة.")
+        val choices = arrayOf("Android Mobile — الجهاز الحالي", "Desktop — سطح المكتب")
+        val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
+        val selected = if (prefs.getString("user_agent_mode", "mobile") == "desktop") 1 else 0
+        AlertDialog.Builder(this).setTitle("هوية المتصفح وعرض المواقع")
+            .setMessage("هذا الخيار يغيّر وضع User-Agent وViewport الفعليين في GeckoView للتبويبات الجديدة. لا يحوّل الهاتف إلى جهاز آخر ولا يغيّر خصائص العتاد.")
             .setSingleChoiceItems(choices, selected) { dialog, which ->
-                val mode = when (which) { 1 -> "tablet"; 2 -> "desktop"; else -> "mobile" }
-                getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString("user_agent_mode", mode).apply()
+                prefs.edit().putString("user_agent_mode", if (which == 1) "desktop" else "mobile").apply()
                 dialog.dismiss()
-                toast("سيُطبّق الإعداد على التبويبات الجديدة")
+                toast("سيُطبّق وضع الهوية والعرض على التبويبات الجديدة؛ أعد فتح التبويب الحالي لتطبيقه.")
             }.setNegativeButton("إلغاء", null).show()
-    }
-
-    private fun selectedUserAgent(defaultAgent: String): String {
-        return when (getSharedPreferences(PREFS, MODE_PRIVATE).getString("user_agent_mode", "mobile")) {
-            "desktop" -> defaultAgent.replace(Regex("Android[^;)]*;?\\s*"), "").replace("Mobile ", "")
-            "tablet" -> defaultAgent.replace(" Mobile", "")
-            else -> defaultAgent
-        }
     }
 
     private fun chooseTextZoom() {
@@ -1305,22 +1324,17 @@ class MainActivity : Activity() {
             .setSingleChoiceItems(choices.map { uiText(it) }.toTypedArray(), selected) { dialog, which ->
                 val value = when (which) { 0 -> "ar"; 1 -> "en"; else -> "system" }
                 prefs.edit().putString("browser_language", value).apply()
+                GhaderGeckoRuntime.applyBrowserPreferences(this)
                 dialog.dismiss()
                 recreate()
             }.setNegativeButton(uiText("إغلاق"), null).show()
     }
 
     private fun chooseDeviceProfile() {
-        val choices = arrayOf("الجهاز الحقيقي (افتراضي)", "Samsung Galaxy S25 Ultra", "Samsung Galaxy S25 / S25+", "iPhone 17 Pro / Pro Max", "iPhone 17 / 17 Air", "iPhone 16 Pro / Pro Max", "iPhone 16 / 16 Plus")
-        val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
-        val selected = prefs.getInt("device_profile_index", 0).coerceIn(0, choices.lastIndex)
         AlertDialog.Builder(this).setTitle("ملفات الأجهزة")
-            .setMessage("ملفات اختيارية لاختبار توافق العرض. اختيارها لا يغيّر شاشة الهاتف أو كثافة العرض الحقيقية، ولم تُفعّل محاكاة كاملة لخصائص iOS/Android.")
-            .setSingleChoiceItems(choices, selected) { dialog, which ->
-                prefs.edit().putInt("device_profile_index", which).apply()
-                dialog.dismiss()
-                toast(if (which == 0) "تم اختيار الجهاز الحقيقي" else "تم حفظ ملف الاختبار؛ خصائص المحاكاة الكاملة لم تُفعّل بعد")
-            }.setNegativeButton("إغلاق", null).show()
+            .setMessage("تنبيه واضح: محاكاة Samsung Galaxy S25 أو iPhone 16/17 بكامل خصائصها غير منفّذة في هذه النسخة. يمكن تغيير وضع Android Mobile أو Desktop من خيار هوية المتصفح، أما انتحال iPhone على محرك GeckoView Android فلن يكون محاكاة حقيقية ومتناسقة.")
+            .setPositiveButton("إعداد User-Agent") { _, _ -> chooseUserAgent() }
+            .setNegativeButton("إغلاق", null).show()
     }
 
     private fun showClearDataDialog() {
@@ -1354,7 +1368,7 @@ class MainActivity : Activity() {
                             toast("حُذفت بيانات المواقع والسجل والمفضلة. التصفح متوقف حتى عودة البروكسي.")
                         } else {
                             initializeGeckoController()
-                            addTab(HOME)
+                            addTab(homeUrl())
                             toast("اكتمل حذف بيانات التصفح وملفات المواقع")
                         }
                     }
