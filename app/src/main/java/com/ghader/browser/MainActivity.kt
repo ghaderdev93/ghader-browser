@@ -51,6 +51,8 @@ class MainActivity : Activity() {
     private val active: Int get() = tabs.indexOfFirst { it.id == geckoController?.activeTab?.id }.coerceAtLeast(0)
     @Volatile private var proxyRequiredButUnavailable = false
     private var privateBrowsingEnabled = false
+    // Set only for a user-initiated proxy activation; startup recovery stays quiet.
+    private var showProxyReportAfterConnect = false
     private var privateContextId: String? = null
     private lateinit var pageHost: FrameLayout
     private lateinit var address: EditText
@@ -523,6 +525,7 @@ class MainActivity : Activity() {
                 when {
                     index == profiles.size -> showAddProxyDialog()
                     else -> {
+                        showProxyReportAfterConnect = true
                         activateVpnProfileSafely(profiles[index])
                     }
                 }
@@ -673,7 +676,12 @@ class MainActivity : Activity() {
                 if (GhaderVpnService.isActive && prefs.getBoolean("vpn_tunnel_active", false)) {
                     proxyRequiredButUnavailable = false
                     if (tabs.isEmpty()) addTab(HOME)
-                    else toast("نفق SOCKS5 جاهز — التصفح يمر عبر VPN الخاص بغدير")
+                    if (showProxyReportAfterConnect) {
+                        showProxyReportAfterConnect = false
+                        showProxyConnectedActions()
+                    } else if (tabs.isNotEmpty()) {
+                        toast("نفق SOCKS5 جاهز — التصفح يمر عبر VPN الخاص بغدير")
+                    }
                 } else {
                     val error = prefs.getString("vpn_tunnel_error", null)
                     if (!error.isNullOrBlank() || android.os.SystemClock.uptimeMillis() >= deadline) {
@@ -684,6 +692,18 @@ class MainActivity : Activity() {
             }
         }
         handler.post(poll)
+    }
+
+    private fun showProxyConnectedActions() {
+        val active = ProxyProfiles.active(this)
+        if (active == null || !GhaderVpnService.isActive ||
+            !getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean("vpn_tunnel_active", false)) return
+        AlertDialog.Builder(this)
+            .setTitle("تم الاتصال بالبروكسي")
+            .setMessage("تم تأكيد تشغيل نفق SOCKS5. يمكنك الآن جلب بيانات عنوان IP الظاهر وموقعه ومزوّد الشبكة والتوقيت ومؤشرات المخاطر.")
+            .setPositiveButton("جلب بيانات البروكسي") { _, _ -> testProxy(active) }
+            .setNegativeButton("لاحقاً", null)
+            .show()
     }
 
     private fun stopGhaderVpn() {
@@ -786,6 +806,7 @@ class MainActivity : Activity() {
                     return@setOnClickListener
                 }
                 proxyRequiredButUnavailable = true
+                showProxyReportAfterConnect = true
                 activateVpnProfileSafely(profile)
                 dialog.dismiss()
             }
@@ -863,7 +884,15 @@ class MainActivity : Activity() {
                             if (security?.optBoolean("hosting", false) == true) flags.add("عنوان استضافة/مركز بيانات")
                             val warning = if (flags.isEmpty()) "لم تُرجع خدمة الفحص مؤشرات Proxy/VPN/Tor/Hosting" else "تحذير: " + flags.joinToString("، ")
                             val locationStatus = if (flags.isEmpty() && zoneIdMatch) "مؤشرات أولية جيدة — لم تظهر أعلام Proxy/VPN/Tor/Hosting والمنطقة الزمنية متطابقة" else "تنبيه: راجع مؤشرات الشبكة وتطابق المنطقة الزمنية قبل الاعتماد على الاتصال"
-                            val result = "حالة الاتصال: متصل عبر SOCKS5\nIP الظاهر: $ip\nالدولة: $country\nالولاية/المنطقة: $region\nالمدينة: $city\nZIP Code: $postal\nمزود الشبكة: $isp\nالجهة: $organization\nASN: $asn\n\nتوقيت البروكسي: $tz\nتوقيت الجهاز: $deviceTz\nتطابق المنطقة الزمنية: " + (if (zoneIdMatch) "نعم" else "لا") + "\nتطابق فرق التوقيت الحالي: " + (if (offsetMatch) "نعم" else "لا") + "\n\nتقييم الفحص الأولي: $locationStatus\nمؤشرات نوع الشبكة:\n$warning\n\nDNS: لم يُجرَ اختبار تسرب مستقل.\nWebRTC/UDP: لا يمر عبر وسيط HTTP هذا، ولا نعتبره محمياً.\n\nملاحظة: تحديد الموقع تقريبي، وتصنيف Proxy/VPN/Hosting ليس تقييماً كاملاً لسجل إساءة استخدام IP."
+                            val proxyOffset = java.util.TimeZone.getTimeZone(tz).getOffset(System.currentTimeMillis())
+                            val deviceOffset = java.util.TimeZone.getDefault().getOffset(System.currentTimeMillis())
+                            fun offsetLabel(value: Int): String {
+                                val totalMinutes = value / 60000
+                                val sign = if (totalMinutes < 0) "−" else "+"
+                                val absolute = kotlin.math.abs(totalMinutes)
+                                return "UTC$sign%02d:%02d".format(absolute / 60, absolute % 60)
+                            }
+                            val result = "حالة الاتصال: متصل عبر SOCKS5\nIP الظاهر: $ip\nالدولة: $country\nالولاية/المنطقة: $region\nالمدينة: $city\nZIP Code: $postal\nمزود الشبكة ISP: $isp\nالجهة Organization: $organization\nASN: $asn\n\nتوقيت البروكسي: $tz (${offsetLabel(proxyOffset)})\nتوقيت الجهاز: $deviceTz (${offsetLabel(deviceOffset)})\nتطابق المنطقة الزمنية: " + (if (zoneIdMatch) "نعم" else "لا") + "\nتطابق فرق التوقيت الحالي: " + (if (offsetMatch) "نعم" else "لا") + "\n\nتقييم الفحص الأولي: $locationStatus\nمؤشرات نوع الشبكة:\n$warning\nسمعة IP / Abuse score: غير متاحة من مصدر الفحص الحالي؛ لم يُجرَ فحص مستقل لسمعة العنوان.\n\nDNS: لم يُجرَ اختبار تسرب مستقل.\nWebRTC/UDP: لم يُجرَ اختبار مستقل؛ لا نعتبرها محمية بناءً على هذا الفحص.\n\nملاحظة: تحديد الموقع تقريبي، وتصنيف Proxy/VPN/Hosting ليس تقييماً كاملاً لسجل إساءة استخدام IP."
                             finishTest(result)
                         } catch (_: Exception) {
                             finishTest("وصلت استجابة غير مفهومة من خدمة الفحص. لم يتم تأكيد نجاح البروكسي.")
