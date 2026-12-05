@@ -22,6 +22,8 @@ internal class GeckoTabController(
     private val privateMode: Boolean = false,
     /** Re-check proxy/VPN readiness for every Gecko navigation, including subframes. */
     private val networkAllowed: () -> Boolean = { true },
+    /** Applies the selected GeckoView UA/viewport mode to newly created sessions. */
+    private val userAgentModeProvider: () -> String = { "mobile" },
     /** Blocks explicit top-level and subframe navigation to a saved site host. */
     private val siteNavigationAllowed: (String) -> Boolean = { true },
 ) {
@@ -66,10 +68,19 @@ internal class GeckoTabController(
 
         // GeckoView's session context partitions cookies and DOM storage while
         // retaining one process-wide runtime. Keep the context stable per profile.
-        val sessionSettings = org.mozilla.geckoview.GeckoSessionSettings.Builder()
+        val settingsBuilder = org.mozilla.geckoview.GeckoSessionSettings.Builder()
             .contextId(contextId)
             .usePrivateMode(privateMode)
-            .build()
+        if (userAgentModeProvider() == "desktop") {
+            settingsBuilder
+                .userAgentMode(org.mozilla.geckoview.GeckoSessionSettings.USER_AGENT_MODE_DESKTOP)
+                .viewportMode(org.mozilla.geckoview.GeckoSessionSettings.VIEWPORT_MODE_DESKTOP)
+        } else {
+            settingsBuilder
+                .userAgentMode(org.mozilla.geckoview.GeckoSessionSettings.USER_AGENT_MODE_MOBILE)
+                .viewportMode(org.mozilla.geckoview.GeckoSessionSettings.VIEWPORT_MODE_MOBILE)
+        }
+        val sessionSettings = settingsBuilder.build()
         val session = GeckoSession(sessionSettings)
         val tab = Tab(id = nextId++, session = session)
         session.contentDelegate = object : GeckoSession.ContentDelegate {
