@@ -569,28 +569,26 @@ class MainActivity : Activity() {
             val auth = if (p.username.isBlank()) "بدون مصادقة" else "بمصادقة"
             "${p.name}  •  ${p.type}  •  ${p.host}:${p.port}  •  $auth"
         }.toMutableList()
-        rows.add("＋ إضافة بروكسي SOCKS5")
+        rows.add("تصفح عادي بدون بروكسي")
 
-        // AlertDialog cannot reliably display setMessage and setItems together:
-        // the message was replacing the selectable list on Android devices.
-        // Keep the guidance in the title so the proxy list and Add row remain visible.
+        // The Add action is a dedicated, always-visible dialog button,
+        // not a hidden row at the bottom of a selectable list.
         AlertDialog.Builder(this)
             .setTitle("🌐 Ghader Proxy Manager\nاختر بروكسياً أو أضف اتصالاً جديداً")
             .setItems(rows.toTypedArray()) { _, index ->
-                when {
-                    index == profiles.size -> showAddProxyDialog()
-                    else -> {
-                        showProxyReportAfterConnect = true
-                        activateVpnProfileSafely(profiles[index])
-                    }
+                if (index == profiles.size) {
+                    stopVpnAndDisconnect()
+                } else {
+                    showProxyReportAfterConnect = true
+                    activateVpnProfileSafely(profiles[index])
                 }
+            }
+            .setPositiveButton("＋ إضافة بروكسي SOCKS5") { _, _ ->
+                showAddProxyDialog()
             }
             .setNeutralButton("جلب بيانات البروكسي وفحص الاتصال") { _, _ ->
                 val active = ProxyProfiles.active(this)
                 if (active == null) toast("أضف بروكسي وفعّله أولاً") else confirmProxyDiagnostics(active)
-            }
-            .setPositiveButton("تصفح عادي بدون بروكسي") { _, _ ->
-                stopVpnAndDisconnect()
             }
             .setNegativeButton("إغلاق", null)
             .show()
