@@ -22,6 +22,8 @@ internal class GeckoTabController(
     private val privateMode: Boolean = false,
     /** Re-check proxy/VPN readiness for every Gecko navigation, including subframes. */
     private val networkAllowed: () -> Boolean = { true },
+    /** Blocks explicit top-level and subframe navigation to a saved site host. */
+    private val siteNavigationAllowed: (String) -> Boolean = { true },
 ) {
     init {
         require(contextId.isNotBlank()) { "Gecko profile context ID must not be blank" }
@@ -115,7 +117,7 @@ internal class GeckoTabController(
                 session: GeckoSession,
                 request: GeckoSession.NavigationDelegate.LoadRequest
             ): GeckoResult<AllowOrDeny>? {
-                return if (networkAllowed() && GeckoNavigationPolicy.isAllowed(request.uri)) {
+                return if (networkAllowed() && GeckoNavigationPolicy.isAllowed(request.uri) && siteNavigationAllowed(request.uri)) {
                     null
                 } else {
                     GeckoResult.deny()
