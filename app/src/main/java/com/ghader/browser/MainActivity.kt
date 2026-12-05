@@ -1206,6 +1206,7 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(18), dp(8), dp(18), dp(12))
         }
+        lateinit var protectionDialog: AlertDialog
         fun info(title: String, detail: String) {
             content.addView(label(title, 14f, NAVY, true))
             content.addView(label(detail, 12f, MUTED).apply {
@@ -1233,30 +1234,37 @@ class MainActivity : Activity() {
             GhaderGeckoRuntime.applyBrowserPreferences(this)
             geckoController?.reload()
             toast(if (fingerprintOn) "تم إيقاف حماية البصمة" else "تم تشغيل حماية البصمة")
+            protectionDialog.dismiss()
+            showProtection()
         }
         control(if (gpcOn) "إيقاف Global Privacy Control" else "تشغيل Global Privacy Control") {
             prefs.edit().putBoolean("gpc_enabled", !gpcOn).apply()
             GhaderGeckoRuntime.applyBrowserPreferences(this)
             geckoController?.reload()
             toast(if (gpcOn) "تم إيقاف إشارة الخصوصية" else "تم تشغيل إشارة الخصوصية")
+            protectionDialog.dismiss()
+            showProtection()
         }
         control("فحص البروكسي وDNS وWebRTC", {
+            protectionDialog.dismiss()
             if (proxy != null && vpnReady) confirmProxyDiagnostics(proxy) else showProxyManager()
         }, true)
-        control("إدارة البروكسي", { showProxyManager() })
-        control("حظر / إلغاء حظر الموقع الحالي", { toggleCurrentSiteBlock() })
+        control("إدارة البروكسي", { protectionDialog.dismiss(); showProxyManager() })
+        control("حظر / إلغاء حظر الموقع الحالي", { protectionDialog.dismiss(); toggleCurrentSiteBlock() })
         control("إعدادات VPN في Android", {
+            protectionDialog.dismiss()
             runCatching { startActivity(Intent(Settings.ACTION_VPN_SETTINGS)) }
                 .onFailure { toast("تعذّر فتح إعدادات VPN في Android") }
         })
-        control("حذف بيانات التصفح", { showClearDataDialog() })
+        control("حذف بيانات التصفح", { protectionDialog.dismiss(); showClearDataDialog() })
 
         val scroll = ScrollView(this).apply { addView(content) }
-        AlertDialog.Builder(this)
+        protectionDialog = AlertDialog.Builder(this)
             .setTitle("🛡 الحماية والخصوصية")
             .setView(scroll)
             .setPositiveButton("إغلاق", null)
-            .show()
+            .create()
+        protectionDialog.show()
     }
 
     private fun showSettings() {
