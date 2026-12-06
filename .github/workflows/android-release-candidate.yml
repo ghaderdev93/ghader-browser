@@ -1,4 +1,5 @@
 # Ghader signed release candidate workflow
+# Enforce HTTPS-only at the Gecko runtime as well as navigation entry points.
 # Private-mode device permissions remain blocked by policy.
 # Manifest hardware features are optional for browser permission handling.
 # Permission, privacy and notification controls are part of this release candidate.
