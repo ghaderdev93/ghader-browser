@@ -776,7 +776,7 @@ class MainActivity : Activity() {
         val poll = object : Runnable {
             override fun run() {
                 val present = getSharedPreferences(PREFS, MODE_PRIVATE)
-                    .getBoolean("vpn_tunnel_present", false)
+                    .getBoolean("vpn_tunnel_present", false) || GhaderVpnService.isActive
                 if (!present) {
                     ProxyProfiles.disconnect(this@MainActivity) { error ->
                         if (error == null) {
