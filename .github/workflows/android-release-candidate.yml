@@ -1,4 +1,5 @@
 # Ghader signed release candidate workflow
+# Manifest hardware features are optional for browser permission handling.
 # Permission, privacy and notification controls are part of this release candidate.
 # Build validation follows the current app version and source revision.
 name: Ghader signed Android release candidate
