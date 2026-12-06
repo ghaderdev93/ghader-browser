@@ -1,4 +1,8 @@
 name: Ghader GeckoView Browser Build
+concurrency:
+  group: ghader-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 
 on:
   push:
