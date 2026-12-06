@@ -424,12 +424,19 @@ class MainActivity : Activity() {
         if (current() != null) geckoController?.navigate(target) else addTab(target)
     }
 
-    private fun siteHost(url: String): String? = runCatching { Uri.parse(url).host?.lowercase() }.getOrNull()
+    private fun siteHost(url: String): String? = runCatching {
+        Uri.parse(url).host?.lowercase()?.trimEnd('.')?.removePrefix("www.")
+    }.getOrNull()
 
     private fun isSiteHostBlocked(url: String): Boolean {
         val host = siteHost(url) ?: return false
-        val blocked = getSharedPreferences(PREFS, MODE_PRIVATE).getStringSet("blocked_site_hosts", emptySet()) ?: emptySet()
-        return blocked.contains(host)
+        val blocked = getSharedPreferences(PREFS, MODE_PRIVATE)
+            .getStringSet("blocked_site_hosts", emptySet()) ?: emptySet()
+        // A blocked domain also blocks all of its subdomains.
+        return blocked.any { entry ->
+            val domain = entry.lowercase().trimEnd('.').removePrefix("www.")
+            host == domain || host.endsWith(".$domain")
+        }
     }
 
     private fun toggleCurrentSiteBlock() {
@@ -443,8 +450,11 @@ class MainActivity : Activity() {
         } else {
             blocked.add(host)
             prefs.edit().putStringSet("blocked_site_hosts", blocked).apply()
+            // Stop the current document immediately and replace it with a blank page.
+            // NavigationDelegate then rejects future visits to this host and its subdomains.
             geckoController?.stop()
-            toast("تم حظر التنقل إلى $host داخل المتصفح")
+            geckoController?.navigate("about:blank")
+            toast("تم حظر $host ونطاقاته الفرعية داخل المتصفح")
         }
     }
 
