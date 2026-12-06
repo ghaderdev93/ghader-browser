@@ -682,33 +682,45 @@ class MainActivity : Activity() {
         val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
         val tunnelActive = GhaderVpnService.isActive && prefs.getBoolean("vpn_tunnel_active", false)
         val proxyRequired = ProxyProfiles.isRequired(this)
+        val activeProfile = ProxyProfiles.active(this)
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(18), dp(10), dp(18), dp(6))
+            setPadding(dp(16), dp(12), dp(16), dp(12))
+            setBackgroundColor(BG)
         }
-        val state = TextView(this).apply {
-            text = when {
-                tunnelActive -> "متصل عبر البروكسي"
-                proxyRequired -> "البروكسي مطلوب لكن النفق غير جاهز — التصفح محجوب"
-                else -> "الاتصال المباشر — البروكسي متوقف"
-            }
-            textSize = 14f
-            setPadding(0, 0, 0, dp(8))
+
+        val statusCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            background = rounded(WHITE, 16)
+            elevation = dp(1).toFloat()
         }
-        panel.addView(state)
+        statusCard.addView(label(
+            when {
+                tunnelActive -> "● متصل عبر البروكسي"
+                proxyRequired -> "⚠ البروكسي مطلوب لكن النفق غير جاهز — التصفح محجوب"
+                else -> "○ الاتصال المباشر — البروكسي متوقف"
+            }, 14f, NAVY, true
+        ))
+        statusCard.addView(label(
+            activeProfile?.let { "الملف المحدد: ${it.name}  •  ${it.host}:${it.port}" }
+                ?: "لا يوجد بروكسي محدد حالياً",
+            11f, MUTED
+        ).apply { setPadding(0, dp(5), 0, 0) })
         val toggle = android.widget.Switch(this).apply {
             text = "تشغيل البروكسي"
-            textSize = 16f
-            // Reflect the fail-closed required state, not just engine health.
+            textSize = 15f
             isChecked = proxyRequired
+            // The checked state represents the required fail-closed mode.
         }
-        panel.addView(toggle)
+        statusCard.addView(toggle, LinearLayout.LayoutParams(-1, -2).apply {
+            topMargin = dp(8)
+        })
         toggle.setOnCheckedChangeListener { _, checked ->
             if (checked) {
                 val selected = ProxyProfiles.active(this)
                 if (selected != null) activateVpnProfileSafely(selected)
                 else if (profiles.isNotEmpty()) showProxyProfilePicker(profiles) {
-                    // Cancelling profile selection must restore the real saved mode.
                     toggle.isChecked = ProxyProfiles.isRequired(this)
                 }
                 else {
@@ -717,38 +729,75 @@ class MainActivity : Activity() {
                 }
             } else stopVpnAndDisconnect()
         }
-        val divider = View(this).apply {
-            setBackgroundColor(0xFFE0E5EC.toInt())
-        }
-        panel.addView(divider, LinearLayout.LayoutParams(-1, dp(1)).apply {
-            topMargin = dp(12); bottomMargin = dp(8)
+        panel.addView(statusCard, LinearLayout.LayoutParams(-1, -2).apply {
+            bottomMargin = dp(12)
         })
-        val heading = TextView(this).apply {
-            text = "ملفات البروكسي المحفوظة"
-            textSize = 15f
-            setTypeface(null, android.graphics.Typeface.BOLD)
-        }
-        panel.addView(heading)
+
+        panel.addView(label("إدارة ملفات البروكسي", 14f, NAVY, true).apply {
+            setPadding(dp(2), dp(4), dp(2), dp(8))
+        })
         if (profiles.isEmpty()) {
-            panel.addView(TextView(this).apply { text = "لا توجد ملفات محفوظة حالياً"; setPadding(0, dp(10), 0, dp(10)) })
-        } else profiles.forEach { profile ->
-            val row = android.widget.Button(this).apply {
-                text = "${profile.name}\n${profile.host}:${profile.port}  •  ${profile.type}"
-                isAllCaps = false
-                gravity = android.view.Gravity.START or android.view.Gravity.CENTER_VERTICAL
-                setOnClickListener { showProxyProfileActions(profile) }
+            val empty = LinearLayout(this).apply {
+                setPadding(dp(14), dp(14), dp(14), dp(14))
+                background = rounded(WHITE, 14)
+                addView(label("لا توجد ملفات بروكسي محفوظة. أضف ملفاً للبدء.", 12f, MUTED))
             }
-            panel.addView(row, LinearLayout.LayoutParams(-1, dp(58)))
+            panel.addView(empty, LinearLayout.LayoutParams(-1, -2).apply {
+                bottomMargin = dp(10)
+            })
+        } else {
+            profiles.forEach { profile ->
+                val isSelected = activeProfile?.name == profile.name
+                val card = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp(14), dp(11), dp(14), dp(11))
+                    background = rounded(WHITE, 14)
+                    elevation = dp(1).toFloat()
+                }
+                card.addView(label(
+                    (if (isSelected) "✓  " else "") + profile.name,
+                    14f, NAVY, true
+                ))
+                card.addView(label(
+                    "${profile.host}:${profile.port}  •  ${profile.type}",
+                    11f, MUTED
+                ).apply { setPadding(0, dp(3), 0, dp(8)) })
+                val manage = action(
+                    if (isSelected && tunnelActive) "إدارة البروكسي المتصل" else "اختيار وتشغيل / تعديل / حذف",
+                    { showProxyProfileActions(profile) },
+                    primary = isSelected
+                )
+                card.addView(manage, LinearLayout.LayoutParams(-1, -2))
+                panel.addView(card, LinearLayout.LayoutParams(-1, -2).apply {
+                    bottomMargin = dp(8)
+                })
+            }
+        }
+
+        val addButton = action("＋ إضافة بروكسي جديد", { showProxyEditor(null) }, primary = true)
+        panel.addView(addButton, LinearLayout.LayoutParams(-1, -2).apply {
+            topMargin = dp(2)
+            bottomMargin = dp(8)
+        })
+        val diagnosticsButton = action("⌁ جلب بيانات البروكسي وفحص الاتصال", {
+            val active = ProxyProfiles.active(this)
+            val ready = GhaderVpnService.isActive &&
+                getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean("vpn_tunnel_active", false)
+            if (active == null || !ready) {
+                toast("شغّل البروكسي المطلوب أولاً ثم ابدأ الفحص")
+            } else {
+                confirmProxyDiagnostics(active)
+            }
+        })
+        panel.addView(diagnosticsButton, LinearLayout.LayoutParams(-1, -2))
+
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            addView(panel)
         }
         AlertDialog.Builder(this)
             .setTitle("إدارة البروكسي")
-            .setView(panel)
-            .setPositiveButton("＋ إضافة بروكسي") { _, _ -> showProxyEditor(null) }
-            .setNeutralButton("جلب بيانات وفحص الاتصال") { _, _ ->
-                val active = ProxyProfiles.active(this)
-                if (active == null || !tunnelActive) toast("شغّل البروكسي أولاً ثم ابدأ الفحص")
-                else confirmProxyDiagnostics(active)
-            }
+            .setView(scroll)
             .setNegativeButton("إغلاق", null)
             .show()
     }
