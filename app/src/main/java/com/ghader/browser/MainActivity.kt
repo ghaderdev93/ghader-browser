@@ -337,7 +337,10 @@ class MainActivity : Activity() {
             },
             siteNavigationAllowed = { url -> !isSiteHostBlocked(url) },
             sitePermissionAllowed = { url, kind -> isSitePermissionAllowed(url, kind) },
-            androidPermissionRequest = { permissions, callback -> requestGeckoAndroidPermissions(permissions, callback) }
+            androidPermissionRequest = { permissions, callback -> requestGeckoAndroidPermissions(permissions, callback) },
+            trackingProtectionProvider = {
+                getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean("tracking_protection_enabled", true)
+            }
         ).also { controller ->
             controller.onActiveTabChanged = { tab ->
                 address.setText(tab?.url ?: "")
@@ -1532,6 +1535,7 @@ class MainActivity : Activity() {
             else -> "ملف SOCKS5 محفوظ لكن نشاط النفق غير مؤكد"
         }
         val fingerprintOn = prefs.getBoolean("fingerprinting_protection", true)
+        val trackingOn = prefs.getBoolean("tracking_protection_enabled", true)
         val gpcOn = prefs.getBoolean("gpc_enabled", true)
 
         val content = LinearLayout(this).apply {
@@ -1559,6 +1563,24 @@ class MainActivity : Activity() {
         addPermissionSwitch(content, "السماح بالميكروفون", "microphone", "permission_microphone_enabled", currentHost)
         addPermissionSwitch(content, "السماح بإشعارات المواقع", "notifications", "permission_notifications_enabled", currentHost)
         if (currentHost == null) info("أذونات الموقع الحالي", "افتح موقعاً أولاً لإدارة أذوناته الفردية.")
+        info("منع التتبع", if (trackingOn)
+            "حماية التتبع المدمجة في GeckoView مفعّلة على التبويبات. تحظر فئات من المتعقبات المعروفة؛ ليست مانع إعلانات شاملاً."
+            else "حماية التتبع متوقفة.")
+        val trackingSwitch = android.widget.Switch(this).apply {
+            text = "تشغيل حماية التتبع"
+            textSize = 14f
+            isChecked = trackingOn
+        }
+        content.addView(trackingSwitch, LinearLayout.LayoutParams(-1, -2).apply {
+            bottomMargin = dp(8)
+        })
+        trackingSwitch.setOnCheckedChangeListener { _, enabled ->
+            prefs.edit().putBoolean("tracking_protection_enabled", enabled).apply()
+            geckoController?.allTabs?.forEach { tab ->
+                tab.session.settings.setUseTrackingProtection(enabled)
+            }
+            toast(if (enabled) "تم تشغيل حماية التتبع في GeckoView" else "تم إيقاف حماية التتبع")
+        }
         info("حالة اتصال المتصفح", proxyStatus)
         info("حماية بصمة المتصفح", if (fingerprintOn)
             "مفعّلة عبر حماية GeckoView المدمجة. تقلل بعض إشارات البصمة ولا تجعل الجهاز مجهولاً."
