@@ -1938,6 +1938,7 @@ class MainActivity : Activity() {
 
     override fun onPause() {
         activityResumed = false
+        vpnGuardLastBlocked = null
         vpnGuardHandler.removeCallbacks(vpnGuardRunnable)
         geckoController?.setHostActive(false)
         super.onPause()
