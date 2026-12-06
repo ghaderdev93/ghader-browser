@@ -59,6 +59,7 @@ class MainActivity : Activity() {
     private lateinit var progress: ProgressBar
     private lateinit var tabCount: TextView
     private var heroBanner: FrameLayout? = null
+    private var pendingGeckoPermissionCallback: org.mozilla.geckoview.GeckoSession.PermissionDelegate.Callback? = null
 
     companion object {
         private const val HISTORY = "history"
@@ -66,6 +67,7 @@ class MainActivity : Activity() {
         private const val PREFS = "ghader_browser_settings"
         private const val VPN_REQUEST_CODE = 7412
         private const val NOTIFICATION_PERMISSION_REQUEST_CODE = 7413
+        private const val GECKO_PERMISSION_REQUEST_CODE = 7414
         private const val NAVY = 0xFF101C32.toInt()
         private const val PANEL = 0xFF182943.toInt()
         private const val ACCENT = 0xFF62D6C8.toInt()
@@ -333,7 +335,9 @@ class MainActivity : Activity() {
             userAgentModeProvider = {
                 getSharedPreferences(PREFS, MODE_PRIVATE).getString("user_agent_mode", "mobile") ?: "mobile"
             },
-            siteNavigationAllowed = { url -> !isSiteHostBlocked(url) }
+            siteNavigationAllowed = { url -> !isSiteHostBlocked(url) },
+            sitePermissionAllowed = { url, kind -> isSitePermissionAllowed(url, kind) },
+            androidPermissionRequest = { permissions, callback -> requestGeckoAndroidPermissions(permissions, callback) }
         ).also { controller ->
             controller.onActiveTabChanged = { tab ->
                 address.setText(tab?.url ?: "")
@@ -957,6 +961,13 @@ class MainActivity : Activity() {
                 toast("قد لا يظهر إشعار VPN في درج الإشعارات، لكن يمكن متابعة تشغيل النفق")
             }
             continueVpnPermissionAndStart()
+        } else if (requestCode == GECKO_PERMISSION_REQUEST_CODE) {
+            val callback = pendingGeckoPermissionCallback
+            pendingGeckoPermissionCallback = null
+            if (callback != null) {
+                if (grantResults.isNotEmpty() && grantResults.all { it == PackageManager.PERMISSION_GRANTED }) callback.grant()
+                else callback.reject()
+            }
         }
     }
 
@@ -1408,6 +1419,115 @@ class MainActivity : Activity() {
             .setPositiveButton("حسناً", null).show()
     }
 
+    private fun permissionHost(url: String): String? =
+        runCatching { Uri.parse(url).host?.lowercase(java.util.Locale.ROOT)?.trimEnd('.') }
+            .getOrNull()?.takeIf { it.isNotBlank() }
+
+    private fun sitePermissionKey(host: String, kind: String): String =
+        "site_permission_${kind}_${host}"
+
+    private fun isSitePermissionAllowed(url: String, kind: String): Boolean {
+        val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
+        val globalKey = when (kind) {
+            "location" -> "permission_location_enabled"
+            "camera" -> "permission_camera_enabled"
+            "microphone" -> "permission_microphone_enabled"
+            "notifications" -> "permission_notifications_enabled"
+            else -> return false
+        }
+        if (!prefs.getBoolean(globalKey, false)) return false
+        val host = permissionHost(url) ?: return false
+        return prefs.getBoolean(sitePermissionKey(host, kind), false)
+    }
+
+    private fun requestGeckoAndroidPermissions(
+        permissions: Array<String>,
+        callback: org.mozilla.geckoview.GeckoSession.PermissionDelegate.Callback
+    ) {
+        if (pendingGeckoPermissionCallback != null) {
+            callback.reject()
+            return
+        }
+        val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
+        val allowed = permissions.all { permission ->
+            when (permission) {
+                Manifest.permission.ACCESS_FINE_LOCATION,
+                Manifest.permission.ACCESS_COARSE_LOCATION -> prefs.getBoolean("permission_location_enabled", false)
+                Manifest.permission.CAMERA -> prefs.getBoolean("permission_camera_enabled", false)
+                Manifest.permission.RECORD_AUDIO -> prefs.getBoolean("permission_microphone_enabled", false)
+                Manifest.permission.POST_NOTIFICATIONS -> prefs.getBoolean("permission_notifications_enabled", false)
+                else -> false
+            }
+        }
+        if (!allowed) {
+            callback.reject()
+            return
+        }
+        val missing = permissions.filter {
+            checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED
+        }.toTypedArray()
+        if (missing.isEmpty()) {
+            callback.grant()
+            return
+        }
+        pendingGeckoPermissionCallback = callback
+        try {
+            requestPermissions(missing, GECKO_PERMISSION_REQUEST_CODE)
+        } catch (_: Exception) {
+            pendingGeckoPermissionCallback = null
+            callback.reject()
+        }
+    }
+
+    private fun addPermissionSwitch(
+        parent: LinearLayout,
+        title: String,
+        kind: String,
+        globalKey: String,
+        host: String?
+    ) {
+        val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
+        val global = android.widget.Switch(this).apply {
+            text = title
+            textSize = 14f
+            isChecked = prefs.getBoolean(globalKey, false)
+        }
+        parent.addView(global, LinearLayout.LayoutParams(-1, -2).apply {
+            bottomMargin = dp(4)
+        })
+        global.setOnCheckedChangeListener { _, enabled ->
+            prefs.edit().putBoolean(globalKey, enabled).apply()
+            if (!enabled && host != null) {
+                prefs.edit().putBoolean(sitePermissionKey(host, kind), false).apply()
+            }
+            geckoController?.reload()
+        }
+        if (host != null) {
+            val siteSwitch = android.widget.Switch(this).apply {
+                text = "السماح لهذا الموقع ($host)"
+                textSize = 12f
+                isChecked = prefs.getBoolean(sitePermissionKey(host, kind), false)
+                isEnabled = global.isChecked
+            }
+            parent.addView(siteSwitch, LinearLayout.LayoutParams(-1, -2).apply {
+                bottomMargin = dp(8)
+            })
+            global.setOnCheckedChangeListener { _, enabled ->
+                prefs.edit().putBoolean(globalKey, enabled).apply()
+                siteSwitch.isEnabled = enabled
+                if (!enabled) {
+                    siteSwitch.isChecked = false
+                    prefs.edit().putBoolean(sitePermissionKey(host, kind), false).apply()
+                }
+                geckoController?.reload()
+            }
+            siteSwitch.setOnCheckedChangeListener { _, enabled ->
+                prefs.edit().putBoolean(sitePermissionKey(host, kind), enabled).apply()
+                geckoController?.reload()
+            }
+        }
+    }
+
     private fun showProtection() {
         val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
         val proxy = ProxyProfiles.active(this)
@@ -1439,6 +1559,13 @@ class MainActivity : Activity() {
             content.addView(view, params)
         }
 
+        info("أذونات المواقع", "كل الأذونات متوقفة افتراضياً. شغّل الإذن العام ثم اسمح للموقع الحالي بشكل مستقل. يمكن إيقاف الإذن العام فوراً.")
+        val currentHost = current()?.url?.let(::permissionHost)
+        addPermissionSwitch(content, "السماح بالموقع الجغرافي", "location", "permission_location_enabled", currentHost)
+        addPermissionSwitch(content, "السماح بالكاميرا", "camera", "permission_camera_enabled", currentHost)
+        addPermissionSwitch(content, "السماح بالميكروفون", "microphone", "permission_microphone_enabled", currentHost)
+        addPermissionSwitch(content, "السماح بإشعارات المواقع", "notifications", "permission_notifications_enabled", currentHost)
+        if (currentHost == null) info("أذونات الموقع الحالي", "افتح موقعاً أولاً لإدارة أذوناته الفردية.")
         info("حالة اتصال المتصفح", proxyStatus)
         info("حماية بصمة المتصفح", if (fingerprintOn)
             "مفعّلة عبر حماية GeckoView المدمجة. تقلل بعض إشارات البصمة ولا تجعل الجهاز مجهولاً."
