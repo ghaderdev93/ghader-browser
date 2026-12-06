@@ -781,7 +781,7 @@ class MainActivity : Activity() {
                     ProxyProfiles.disconnect(this@MainActivity) { error ->
                         if (error == null) {
                             proxyRequiredButUnavailable = false
-                            if (tabs.isEmpty()) addTab(homeUrl())
+                            if (tabs.isEmpty()) addTab(homeUrl()) else geckoController?.reload()
                             toast("تم فصل VPN والبروكسي؛ التصفح العادي متاح")
                         } else toast(error)
                     }
@@ -863,7 +863,7 @@ class MainActivity : Activity() {
                 val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
                 if (GhaderVpnService.isActive && prefs.getBoolean("vpn_tunnel_active", false)) {
                     proxyRequiredButUnavailable = false
-                    if (tabs.isEmpty()) addTab(homeUrl())
+                    if (tabs.isEmpty()) addTab(homeUrl()) else geckoController?.reload()
                     if (showProxyReportAfterConnect) {
                         showProxyReportAfterConnect = false
                         showProxyConnectedActions()
