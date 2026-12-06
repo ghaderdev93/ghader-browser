@@ -86,7 +86,7 @@ internal object GhaderGeckoRuntime {
                         Notification.Builder(context)
                     }
                     val built = builder
-                        .setSmallIcon(R.drawable.ghader_launcher)
+                        .setSmallIcon(android.R.drawable.ic_dialog_info)
                         .setContentTitle(notification.title)
                         .setContentText(notification.text)
                         .setContentIntent(pending)
