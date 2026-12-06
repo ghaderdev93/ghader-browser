@@ -67,13 +67,17 @@ internal object GhaderGeckoRuntime {
                     notification.dismiss()
                     return
                 }
-                val id = notificationIds.computeIfAbsent(notification.tag.ifBlank { notification.source }) {
+                val notificationSource = notification.source.orEmpty()
+                val notificationKey = notification.tag.ifBlank {
+                    notificationSource.ifBlank { "web-notification-${nextNotificationId.getAndIncrement()}" }
+                }
+                val id = notificationIds.computeIfAbsent(notificationKey) {
                     nextNotificationId.incrementAndGet()
                 }
                 try {
                     val openIntent = Intent(context, MainActivity::class.java).apply {
                         flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-                        data = Uri.parse(notification.source)
+                        data = Uri.parse(notificationSource)
                     }
                     val pending = PendingIntent.getActivity(
                         context, id, openIntent,
