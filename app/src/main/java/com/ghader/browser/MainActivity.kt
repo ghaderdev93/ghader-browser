@@ -1540,6 +1540,7 @@ class MainActivity : Activity() {
         val fingerprintOn = prefs.getBoolean("fingerprinting_protection", true)
         val trackingOn = prefs.getBoolean("tracking_protection_enabled", true)
         val javaScriptOn = prefs.getBoolean("javascript_enabled", true)
+        val thirdPartyCookiesBlocked = prefs.getBoolean("third_party_cookies_blocked", true)
         val gpcOn = prefs.getBoolean("gpc_enabled", true)
 
         val content = LinearLayout(this).apply {
@@ -1602,6 +1603,23 @@ class MainActivity : Activity() {
                 tab.session.settings.setAllowJavascript(enabled)
             }
             toast(if (enabled) "تم السماح بـ JavaScript" else "تم حظر JavaScript")
+        }
+        info("ملفات تعريف الارتباط الخارجية", if (thirdPartyCookiesBlocked)
+            "عزل ملفات تعريف الارتباط الخارجية مفعّل عبر إعداد GeckoView؛ قد تتأثر بعض خدمات تسجيل الدخول والتضمين."
+            else "السماح بملفات تعريف الارتباط الخارجية مفعّل.")
+        val thirdPartyCookieSwitch = android.widget.Switch(this).apply {
+            text = "حظر / عزل ملفات الارتباط الخارجية"
+            textSize = 14f
+            isChecked = thirdPartyCookiesBlocked
+        }
+        content.addView(thirdPartyCookieSwitch, LinearLayout.LayoutParams(-1, -2).apply {
+            bottomMargin = dp(8)
+        })
+        thirdPartyCookieSwitch.setOnCheckedChangeListener { _, enabled ->
+            prefs.edit().putBoolean("third_party_cookies_blocked", enabled).apply()
+            GhaderGeckoRuntime.applyBrowserPreferences(this)
+            geckoController?.reload()
+            toast(if (enabled) "تم تفعيل عزل ملفات الارتباط الخارجية" else "تم السماح بملفات الارتباط الخارجية")
         }
         info("حالة اتصال المتصفح", proxyStatus)
         info("حماية بصمة المتصفح", if (fingerprintOn)
