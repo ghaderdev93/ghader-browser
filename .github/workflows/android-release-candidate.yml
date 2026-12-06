@@ -5,6 +5,10 @@
 # Permission, privacy and notification controls are part of this release candidate.
 # Build validation follows the current app version and source revision.
 name: Ghader signed Android release candidate
+concurrency:
+  group: ghader-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 
 on:
   push:
