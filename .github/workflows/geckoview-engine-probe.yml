@@ -6,7 +6,7 @@ concurrency:
 
 on:
   push:
-    branches: [ cromite-engine-migration, geckoview-engine-migration ]
+    branches: [ cromite-engine-migration, geckoview-engine-migration, fix/proxy-manager-controls ]
   pull_request:
     branches: [ cromite-engine-migration ]
   workflow_dispatch:
