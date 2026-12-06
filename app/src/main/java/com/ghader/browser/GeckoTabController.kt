@@ -30,6 +30,7 @@ internal class GeckoTabController(
     private val sitePermissionAllowed: (String, String) -> Boolean = { _, _ -> false },
     /** Android runtime permission requests are mediated by the host Activity. */
     private val androidPermissionRequest: (Array<String>, GeckoSession.PermissionDelegate.Callback) -> Unit = { _, callback -> callback.reject() },
+    private val trackingProtectionProvider: () -> Boolean = { true },
 ) {
     init {
         require(contextId.isNotBlank()) { "Gecko profile context ID must not be blank" }
@@ -84,6 +85,7 @@ internal class GeckoTabController(
                 .userAgentMode(org.mozilla.geckoview.GeckoSessionSettings.USER_AGENT_MODE_MOBILE)
                 .viewportMode(org.mozilla.geckoview.GeckoSessionSettings.VIEWPORT_MODE_MOBILE)
         }
+        settingsBuilder.useTrackingProtection(trackingProtectionProvider())
         val sessionSettings = settingsBuilder.build()
         val session = GeckoSession(sessionSettings)
         val tab = Tab(id = nextId++, session = session)
