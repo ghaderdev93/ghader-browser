@@ -1846,6 +1846,8 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        pendingGeckoPermissionCallback?.reject()
+        pendingGeckoPermissionCallback = null
         geckoController?.setHostActive(false)
         geckoController?.destroy()
         super.onDestroy()
