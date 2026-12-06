@@ -460,42 +460,90 @@ class MainActivity : Activity() {
     }
 
     private fun showMainMenu() {
-        val entries = arrayOf(
-            "＋  تبويب جديد",
-            "✨  جلسة نظيفة جديدة",
-            if (privateBrowsingEnabled) "🕶  إيقاف التصفح الخاص" else "🕶  تشغيل التصفح الخاص",
-            "▣  التبويبات وإغلاق التبويب الحالي",
-            "👤  ملفات التصفح",
-            "☆  المفضلة",
-            "◷  سجل التصفح",
-            "⇩  التنزيلات",
-            "🌐  مدير البروكسي",
-            "⌫  حذف بيانات التصفح",
-            "▱  إظهار/إخفاء لافتة تصفّح بثقة",
-            "🛡  الحماية والخصوصية",
-            "⚙  إعدادات المتصفح",
-            "🚫  حظر/إلغاء حظر الموقع الحالي",
-            "إغلاق المتصفح"
-        )
-        AlertDialog.Builder(this).setTitle("GHADER BROWSER").setItems(entries.map { uiText(it) }.toTypedArray()) { _, which ->
-            when (which) {
-                0 -> addTab(homeUrl())
-                1 -> startCleanSession()
-                2 -> togglePrivateBrowsing()
-                3 -> showTabs()
-                4 -> showProfileManager()
-                5 -> showBookmarks()
-                6 -> showHistory()
-                7 -> showDownloadsInfo()
-                8 -> showProxyManager()
-                9 -> showClearDataDialog()
-                10 -> heroBanner?.let { banner -> banner.visibility = if (banner.visibility == View.VISIBLE) View.GONE else View.VISIBLE }
-                11 -> showProtection()
-                12 -> showSettings()
-                13 -> toggleCurrentSiteBlock()
-                14 -> finish()
+        lateinit var menuDialog: AlertDialog
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(10), dp(16), dp(12))
+            setBackgroundColor(BG)
+        }
+        fun section(title: String) {
+            val heading = label(title, 12f, MUTED, true).apply {
+                setPadding(dp(4), dp(12), dp(4), dp(7))
             }
-        }.setNegativeButton("إغلاق القائمة", null).show()
+            content.addView(heading)
+        }
+        fun item(title: String, subtitle: String, click: () -> Unit) {
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(15), dp(11), dp(15), dp(11))
+                background = rounded(WHITE, 14)
+                elevation = dp(1).toFloat()
+                isClickable = true
+                isFocusable = true
+                setOnClickListener {
+                    menuDialog.dismiss()
+                    click()
+                }
+            }
+            card.addView(label(title, 14f, NAVY, true))
+            card.addView(label(subtitle, 11f, MUTED).apply {
+                setPadding(0, dp(3), 0, 0)
+            })
+            val params = LinearLayout.LayoutParams(-1, -2)
+            params.bottomMargin = dp(7)
+            content.addView(card, params)
+        }
+
+        content.addView(label("GHADER BROWSER", 18f, NAVY, true).apply {
+            setPadding(dp(4), dp(4), dp(4), dp(2))
+        })
+        content.addView(label("القائمة الرئيسية", 12f, MUTED).apply {
+            setPadding(dp(4), 0, dp(4), dp(8))
+        })
+
+        section("التصفح")
+        item("＋  تبويب جديد", "فتح صفحة جديدة",) { addTab(homeUrl()) }
+        item("✨  جلسة نظيفة جديدة", "بدء جلسة منفصلة",) { startCleanSession() }
+        item(
+            if (privateBrowsingEnabled) "🕶  إيقاف التصفح الخاص" else "🕶  تشغيل التصفح الخاص",
+            "التحكم بوضع التصفح الخاص"
+        ) { togglePrivateBrowsing() }
+        item("▣  التبويبات", "عرض التبويبات المفتوحة وإدارتها") { showTabs() }
+
+        section("بيانات التصفح")
+        item("👤  ملفات التصفح", "إدارة الملفات ومساحات التصفح المنفصلة") { showProfileManager() }
+        item("☆  المفضلة", "الصفحات المحفوظة") { showBookmarks() }
+        item("◷  سجل التصفح", "عرض سجل المواقع") { showHistory() }
+        item("⇩  التنزيلات", "حالة التنزيلات المتاحة") { showDownloadsInfo() }
+        item("⌫  حذف بيانات التصفح", "مسح بيانات المواقع والسجل والمفضلة") { showClearDataDialog() }
+
+        section("الحماية والاتصال")
+        item("🌐  مدير البروكسي", "تشغيل أو إيقاف البروكسي وإدارة ملفاته") { showProxyManager() }
+        item("🛡  الحماية والخصوصية", "إعدادات الخصوصية وفحوص الاتصال") { showProtection() }
+        item("🚫  حظر الموقع الحالي", "تبديل حظر الموقع المفتوح") { toggleCurrentSiteBlock() }
+
+        section("إعدادات المتصفح")
+        item("⚙  إعدادات المتصفح", "اللغة ومحرك البحث وهوية العرض") { showSettings() }
+        item("▱  لافتة الصفحة الرئيسية", "إظهار أو إخفاء لافتة التصفح") {
+            heroBanner?.let { banner ->
+                banner.visibility = if (banner.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+            }
+        }
+        item("إغلاق المتصفح", "الخروج من Ghader Browser") { finish() }
+
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            addView(content)
+        }
+        menuDialog = AlertDialog.Builder(this)
+            .setView(scroll)
+            .setNegativeButton("إغلاق القائمة", null)
+            .create()
+        menuDialog.show()
+        menuDialog.window?.setLayout(
+            (resources.displayMetrics.widthPixels * 0.94f).toInt(),
+            dp(620).coerceAtMost((resources.displayMetrics.heightPixels * 0.82f).toInt())
+        )
     }
 
     private fun showProfileManager() {
