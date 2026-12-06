@@ -631,33 +631,101 @@ class MainActivity : Activity() {
 
     private fun showProxyManager() {
         val profiles = ProxyProfiles.load(this)
-        val rows = profiles.map { p ->
-            val auth = if (p.username.isBlank()) "بدون مصادقة" else "بمصادقة"
-            "${p.name}  •  ${p.type}  •  ${p.host}:${p.port}  •  $auth"
-        }.toMutableList()
-        rows.add("تصفح عادي بدون بروكسي")
-
-        // The Add action is a dedicated, always-visible dialog button,
-        // not a hidden row at the bottom of a selectable list.
-        AlertDialog.Builder(this)
-            .setTitle("🌐 Ghader Proxy Manager\nاختر بروكسياً أو أضف اتصالاً جديداً")
-            .setItems(rows.toTypedArray()) { _, index ->
-                if (index == profiles.size) {
-                    stopVpnAndDisconnect()
-                } else {
-                    showProxyReportAfterConnect = true
-                    activateVpnProfileSafely(profiles[index])
+        val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
+        val isOn = GhaderVpnService.isActive && prefs.getBoolean("vpn_tunnel_active", false)
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(10), dp(18), dp(6))
+        }
+        val state = TextView(this).apply {
+            text = if (isOn) "متصل عبر البروكسي" else "الاتصال المباشر — البروكسي متوقف"
+            textSize = 14f
+            setPadding(0, 0, 0, dp(8))
+        }
+        panel.addView(state)
+        val toggle = android.widget.Switch(this).apply {
+            text = "تشغيل البروكسي"
+            textSize = 16f
+            isChecked = isOn
+        }
+        panel.addView(toggle)
+        toggle.setOnCheckedChangeListener { _, checked ->
+            if (checked) {
+                val selected = ProxyProfiles.active(this)
+                if (selected != null) activateVpnProfileSafely(selected)
+                else if (profiles.isNotEmpty()) showProxyProfilePicker(profiles)
+                else {
+                    toggle.isChecked = false
+                    showProxyEditor(null)
                 }
+            } else stopVpnAndDisconnect()
+        }
+        val divider = View(this).apply {
+            setBackgroundColor(0xFFE0E5EC.toInt())
+        }
+        panel.addView(divider, LinearLayout.LayoutParams(-1, dp(1)).apply {
+            topMargin = dp(12); bottomMargin = dp(8)
+        })
+        val heading = TextView(this).apply {
+            text = "ملفات البروكسي المحفوظة"
+            textSize = 15f
+            setTypeface(null, android.graphics.Typeface.BOLD)
+        }
+        panel.addView(heading)
+        if (profiles.isEmpty()) {
+            panel.addView(TextView(this).apply { text = "لا توجد ملفات محفوظة حالياً"; setPadding(0, dp(10), 0, dp(10)) })
+        } else profiles.forEach { profile ->
+            val row = android.widget.Button(this).apply {
+                text = "${profile.name}\n${profile.host}:${profile.port}  •  ${profile.type}"
+                isAllCaps = false
+                gravity = android.view.Gravity.START or android.view.Gravity.CENTER_VERTICAL
+                setOnClickListener { showProxyProfileActions(profile) }
             }
-            .setPositiveButton("＋ إضافة بروكسي SOCKS5") { _, _ ->
-                showAddProxyDialog()
-            }
-            .setNeutralButton("جلب بيانات البروكسي وفحص الاتصال") { _, _ ->
+            panel.addView(row, LinearLayout.LayoutParams(-1, dp(58)))
+        }
+        AlertDialog.Builder(this)
+            .setTitle("إدارة البروكسي")
+            .setView(panel)
+            .setPositiveButton("＋ إضافة بروكسي") { _, _ -> showProxyEditor(null) }
+            .setNeutralButton("جلب بيانات وفحص الاتصال") { _, _ ->
                 val active = ProxyProfiles.active(this)
-                if (active == null) toast("أضف بروكسي وفعّله أولاً") else confirmProxyDiagnostics(active)
+                if (active == null || !isOn) toast("شغّل البروكسي أولاً ثم ابدأ الفحص")
+                else confirmProxyDiagnostics(active)
             }
             .setNegativeButton("إغلاق", null)
             .show()
+    }
+
+    private fun showProxyProfilePicker(profiles: List<ProxyProfile>) {
+        AlertDialog.Builder(this).setTitle("اختر البروكسي للتشغيل")
+            .setItems(profiles.map { "${it.name} — ${it.host}:${it.port}" }.toTypedArray()) { _, index ->
+                activateVpnProfileSafely(profiles[index])
+            }.setNegativeButton("إلغاء", null).show()
+    }
+
+    private fun showProxyProfileActions(profile: ProxyProfile) {
+        AlertDialog.Builder(this).setTitle(profile.name)
+            .setItems(arrayOf("تشغيل هذا البروكسي", "تعديل البيانات", "حذف البروكسي", "جلب البيانات وفحص الاتصال")) { _, action ->
+                when (action) {
+                    0 -> activateVpnProfileSafely(profile)
+                    1 -> showProxyEditor(profile)
+                    2 -> AlertDialog.Builder(this).setTitle("حذف البروكسي")
+                        .setMessage("هل تريد حذف ${profile.name} نهائياً من الملفات المحفوظة؟")
+                        .setPositiveButton("حذف") { _, _ ->
+                            ProxyProfiles.delete(this, profile.name) { error ->
+                                if (error == null) toast("تم حذف ملف البروكسي")
+                                else toast(error)
+                            }
+                        }.setNegativeButton("إلغاء", null).show()
+                    3 -> {
+                        if (ProxyProfiles.active(this)?.name == profile.name &&
+                            GhaderVpnService.isActive &&
+                            getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean("vpn_tunnel_active", false)) {
+                            confirmProxyDiagnostics(profile)
+                        } else toast("شغّل هذا البروكسي أولاً ثم أعد الفحص")
+                    }
+                }
+            }.setNegativeButton("إغلاق", null).show()
     }
 
 
@@ -889,55 +957,54 @@ class MainActivity : Activity() {
             .show()
     }
 
-    private fun showAddProxyDialog() {
+    private fun showProxyEditor(existing: ProxyProfile?) {
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(8), dp(20), dp(4))
         }
-        fun field(hintText: String, type: Int = android.text.InputType.TYPE_CLASS_TEXT): EditText {
+        fun field(hintText: String, type: Int = android.text.InputType.TYPE_CLASS_TEXT, value: String = ""): EditText {
             return EditText(this).apply {
                 hint = hintText
                 inputType = type
                 setSingleLine(true)
                 textSize = 15f
+                setText(value)
             }.also { panel.addView(it) }
         }
-        val host = field("عنوان IP رقمي لخادم SOCKS5")
-        val port = field("Port", android.text.InputType.TYPE_CLASS_NUMBER)
-        val username = field("اسم المستخدم")
-        val password = field("كلمة المرور", android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD)
-        val dialog = AlertDialog.Builder(this).setTitle("إعداد اتصال SOCKS5").setView(panel)
-            .setMessage("أدخل بيانات البروكسي التي زوّدك بها مزوّد الخدمة. تُحفظ بيانات الدخول مشفّرة على الجهاز.")
-            .setNegativeButton("إلغاء", null).setPositiveButton("حفظ وتفعيل", null).create()
+        val name = field("اسم ملف البروكسي", value = existing?.name ?: "")
+        val host = field("عنوان IP لخادم SOCKS5", value = existing?.host ?: "")
+        val port = field("Port", android.text.InputType.TYPE_CLASS_NUMBER, existing?.port?.toString() ?: "")
+        val username = field("اسم المستخدم", value = existing?.username ?: "")
+        val password = field("كلمة المرور", android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD, existing?.password ?: "")
+        val dialog = AlertDialog.Builder(this).setTitle(if (existing == null) "إضافة بروكسي SOCKS5" else "تعديل البروكسي")
+            .setView(panel)
+            .setMessage("أدخل بيانات مزوّد البروكسي. تُحفظ بيانات الدخول مشفّرة على الجهاز. أوقف الاتصال قبل تعديل الملف النشط.")
+            .setNegativeButton("إلغاء", null).setPositiveButton("حفظ", null).create()
         dialog.setOnShowListener {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val n = name.text.toString().trim()
                 val h = host.text.toString().trim()
                 val p = port.text.toString().toIntOrNull()
-                if (h.isBlank() || h.any { it.isWhitespace() || it == '/' || it == '@' } || p == null || p !in 1..65535) {
-                    toast("تحقق من عنوان IP والمنفذ")
+                if (n.isBlank() || h.isBlank() || h.any { it.isWhitespace() || it == '/' || it == '@' } || p == null || p !in 1..65535) {
+                    toast("تحقق من الاسم وعنوان IP والمنفذ")
                     return@setOnClickListener
                 }
                 if (runCatching { VpnRoutePlanner.endpointPrefix(h) }.isFailure) {
-                    toast("أدخل عنوان IP رقمي صحيحاً (IPv4 أو IPv6)؛ أسماء النطاقات غير مدعومة حالياً")
+                    toast("حالياً نفق SOCKS5 يحتاج عنوان IP رقمي صحيحاً، وليس اسم نطاق")
                     return@setOnClickListener
                 }
-                val scheme = "SOCKS5"
                 if (username.text.isBlank() != password.text.isBlank()) {
-                    toast("أدخل اسم المستخدم وكلمة المرور معاً")
+                    toast("أدخل اسم المستخدم وكلمة المرور معاً أو اتركهما فارغين")
                     return@setOnClickListener
                 }
-                val profile = ProxyProfile("$scheme $h:$p",
-                    h, p, scheme, username.text.toString(), password.text.toString())
+                val profile = ProxyProfile(n, h, p, "SOCKS5", username.text.toString(), password.text.toString())
                 try {
                     ProxyProfiles.save(this, profile)
+                    toast("تم حفظ ملف البروكسي. شغّله من مفتاح التشغيل عند الحاجة.")
+                    dialog.dismiss()
                 } catch (error: IllegalArgumentException) {
                     toast(error.message ?: "أوقف VPN قبل تعديل ملف البروكسي النشط")
-                    return@setOnClickListener
                 }
-                proxyRequiredButUnavailable = true
-                showProxyReportAfterConnect = true
-                activateVpnProfileSafely(profile)
-                dialog.dismiss()
             }
         }
         dialog.show()
