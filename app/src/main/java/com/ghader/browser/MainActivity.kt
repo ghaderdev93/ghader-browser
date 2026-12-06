@@ -1526,7 +1526,7 @@ class MainActivity : Activity() {
         }
         global.setOnCheckedChangeListener { _, enabled ->
             prefs.edit().putBoolean(globalKey, enabled).apply()
-            siteSwitch?.isEnabled = enabled
+            siteSwitch?.isEnabled = enabled && !privateBrowsingEnabled
             if (!enabled && host != null) {
                 siteSwitch?.isChecked = false
                 prefs.edit().putBoolean(sitePermissionKey(host, kind), false).apply()
