@@ -81,8 +81,9 @@ internal object ProxyProfiles {
     fun save(context: Context, profile: ProxyProfile, previousName: String? = null) {
         val settings = preferences(context)
         val currentActiveName = activeName(context)
-        require(!(settings.getBoolean("vpn_tunnel_present", false) &&
-            (currentActiveName == profile.name || currentActiveName == previousName))) {
+        val tunnelBusy = settings.getBoolean("vpn_tunnel_present", false) ||
+            GhaderVpnService.isActive || GhaderVpnService.isStarting
+        require(!(tunnelBusy && (currentActiveName == profile.name || currentActiveName == previousName))) {
             "أوقف نفق VPN قبل تعديل ملف البروكسي النشط"
         }
         val current = load(context)
@@ -106,7 +107,7 @@ internal object ProxyProfiles {
     fun delete(context: Context, profileName: String, callback: (String?) -> Unit) {
         val settings = preferences(context)
         val selectedName = activeName(context)
-        if (settings.getBoolean("vpn_tunnel_present", false) || GhaderVpnService.isActive) {
+        if (settings.getBoolean("vpn_tunnel_present", false) || GhaderVpnService.isActive || GhaderVpnService.isStarting) {
             callback("أوقف اتصال البروكسي أولاً قبل حذف ملفاته")
             return
         }
@@ -150,7 +151,8 @@ internal object ProxyProfiles {
 
     fun activate(context: Context, profile: ProxyProfile, callback: (String?) -> Unit) {
         val settings = preferences(context)
-        val tunnelPresent = settings.getBoolean("vpn_tunnel_present", false)
+        val tunnelPresent = settings.getBoolean("vpn_tunnel_present", false) ||
+            GhaderVpnService.isActive || GhaderVpnService.isStarting
         val selectedActiveName = activeName(context)
         if (tunnelPresent && selectedActiveName != profile.name) {
             callback("أوقف نفق VPN قبل تغيير ملف البروكسي النشط")
@@ -221,7 +223,8 @@ internal object ProxyProfiles {
     }
 
     fun disconnect(context: Context, callback: (String?) -> Unit) {
-        if (preferences(context).getBoolean("vpn_tunnel_present", false)) {
+        if (preferences(context).getBoolean("vpn_tunnel_present", false) ||
+            GhaderVpnService.isActive || GhaderVpnService.isStarting) {
             callback("أوقف نفق VPN أولاً قبل فصل البروكسي؛ يجب إبقاء إعداد SOCKS5 متاحاً حتى يتوقف النفق بأمان")
             return
         }
