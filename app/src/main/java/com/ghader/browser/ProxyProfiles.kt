@@ -198,7 +198,11 @@ internal object ProxyProfiles {
             return
         }
         val settings = preferences(context)
-        val tunnelPresent = settings.getBoolean("vpn_tunnel_present", false)
+        if (GhaderVpnService.isStarting) {
+            callback("نفق VPN ما زال قيد التشغيل؛ انتظر اكتمال العملية قبل تغيير الملف")
+            return
+        }
+        val tunnelPresent = settings.getBoolean("vpn_tunnel_present", false) || GhaderVpnService.isActive
         val selectedActiveName = activeName(context)
         if (tunnelPresent && selectedActiveName != profile.name) {
             callback("أوقف نفق VPN قبل تغيير ملف البروكسي النشط")
