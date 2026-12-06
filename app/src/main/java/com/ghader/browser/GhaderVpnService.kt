@@ -86,20 +86,36 @@ class GhaderVpnService : VpnService() {
         stopRequested = false
         startInProgress = true
         isStarting = true
-        startForegroundCompat("جارٍ تجهيز نفق SOCKS5")
-        Thread({
-            try {
-                startTunnel()
-            } finally {
-                startInProgress = false
-                isStarting = false
-                if (stopRequested) {
-                    stopTunnel()
-                    stopSelf()
+        try {
+            // Foreground promotion can throw (for example, if Android rejects the
+            // foreground-service type). Keep it inside the guarded startup path so
+            // the global startup flags can never remain stuck true.
+            startForegroundCompat("جارٍ تجهيز نفق SOCKS5")
+            Thread({
+                try {
+                    startTunnel()
+                } finally {
+                    startInProgress = false
+                    isStarting = false
+                    if (stopRequested) {
+                        stopTunnel()
+                        stopSelf()
+                    }
                 }
-            }
-        }, "ghader-vpn-start").apply { isDaemon = true; start() }
-        return START_STICKY
+            }, "ghader-vpn-start").apply { isDaemon = true; start() }
+        } catch (error: Throwable) {
+            startInProgress = false
+            isStarting = false
+            val message = error.message ?: error.javaClass.simpleName
+            getSharedPreferences("ghader_browser_settings", MODE_PRIVATE).edit()
+                .putBoolean("vpn_tunnel_active", false)
+                .putBoolean("vpn_tunnel_present", false)
+                .putString("vpn_tunnel_error", message)
+                .apply()
+            stopTunnel()
+            stopSelf()
+        }
+        return START_NOT_STICKY
     }
 
     private fun startTunnel() {
