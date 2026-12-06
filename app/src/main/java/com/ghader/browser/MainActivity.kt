@@ -1424,7 +1424,7 @@ class MainActivity : Activity() {
             .getOrNull()?.takeIf { it.isNotBlank() }
 
     private fun sitePermissionKey(host: String, kind: String): String =
-        "site_permission_${kind}_${host}"
+        "site_permission_${ProfileContexts.activeId(this)}_${kind}_${host}"
 
     private fun isSitePermissionAllowed(url: String, kind: String): Boolean {
         val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
@@ -1495,13 +1495,6 @@ class MainActivity : Activity() {
         parent.addView(global, LinearLayout.LayoutParams(-1, -2).apply {
             bottomMargin = dp(4)
         })
-        global.setOnCheckedChangeListener { _, enabled ->
-            prefs.edit().putBoolean(globalKey, enabled).apply()
-            if (!enabled && host != null) {
-                prefs.edit().putBoolean(sitePermissionKey(host, kind), false).apply()
-            }
-            geckoController?.reload()
-        }
         if (host != null) {
             val siteSwitch = android.widget.Switch(this).apply {
                 text = "السماح لهذا الموقع ($host)"
