@@ -147,7 +147,6 @@ internal object ProxyProfiles {
             callback("أوقف نفق VPN قبل تغيير ملف البروكسي النشط")
             return
         }
-        settings.edit().putString(profileKey(context, ACTIVE_KEY), profile.name).putBoolean(profileKey(context, REQUIRED_KEY), true).apply()
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE)) {
             callback("ميزة Proxy Override غير مدعومة في إصدار WebView المثبت")
             return
@@ -165,6 +164,10 @@ internal object ProxyProfiles {
                 val oldRelay = activeRelay
                 activeRelay = relayToInstall
                 oldRelay?.close()
+                // Persist the selected/required state only after the relay is ready
+                // and the WebView override installation callback has completed.
+                settings.edit().putString(profileKey(context, ACTIVE_KEY), profile.name)
+                    .putBoolean(profileKey(context, REQUIRED_KEY), true).apply()
                 callback(null)
             })
         } catch (error: Exception) {
