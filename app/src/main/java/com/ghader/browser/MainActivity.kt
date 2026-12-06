@@ -336,7 +336,7 @@ class MainActivity : Activity() {
                 getSharedPreferences(PREFS, MODE_PRIVATE).getString("user_agent_mode", "mobile") ?: "mobile"
             },
             siteNavigationAllowed = { url -> !isSiteHostBlocked(url) },
-            sitePermissionAllowed = { url, kind -> isSitePermissionAllowed(url, kind) },
+            sitePermissionAllowed = { url, kind -> !privateBrowsingEnabled && isSitePermissionAllowed(url, kind) },
             androidPermissionRequest = { permissions, callback -> requestGeckoAndroidPermissions(permissions, callback) },
             trackingProtectionProvider = {
                 getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean("tracking_protection_enabled", true)
