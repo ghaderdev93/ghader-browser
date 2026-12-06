@@ -2,7 +2,7 @@ name: Android CI
 
 on:
   push:
-    branches: [ main, cromite-engine-migration ]
+    branches: [ main, cromite-engine-migration, fix/proxy-manager-controls ]
   pull_request:
     branches: [ main ]
   workflow_dispatch:
