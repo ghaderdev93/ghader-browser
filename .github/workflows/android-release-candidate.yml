@@ -1,4 +1,5 @@
 # Ghader signed release candidate workflow
+# Private-mode device permissions remain blocked by policy.
 # Manifest hardware features are optional for browser permission handling.
 # Permission, privacy and notification controls are part of this release candidate.
 # Build validation follows the current app version and source revision.
