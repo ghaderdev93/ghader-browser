@@ -60,6 +60,14 @@ class MainActivity : Activity() {
     private lateinit var tabCount: TextView
     private var heroBanner: FrameLayout? = null
     private var pendingGeckoPermissionCallback: org.mozilla.geckoview.GeckoSession.PermissionDelegate.Callback? = null
+    // Re-check the Android VPN health while the browser is foregrounded. If a
+    // required tunnel disappears (including Android revocation), suspend every
+    // GeckoSession so active pages stop background work instead of relying only
+    // on checks for the next top-level navigation.
+    private val vpnGuardHandler = Handler(Looper.getMainLooper())
+    private var activityResumed = false
+    private var vpnGuardLastBlocked: Boolean? = null
+    private val vpnGuardRunnable = Runnable { syncProxySessionGate() }
 
     companion object {
         private const val HISTORY = "history"
@@ -368,6 +376,24 @@ class MainActivity : Activity() {
             }
         }
         geckoController?.setHostActive(true)
+    }
+
+    private fun syncProxySessionGate() {
+        if (!activityResumed) return
+        val required = ProxyProfiles.isRequired(this)
+        val preferences = getSharedPreferences(PREFS, MODE_PRIVATE)
+        val vpnReady = GhaderVpnService.isActive &&
+            preferences.getBoolean("vpn_tunnel_active", false) &&
+            preferences.getBoolean("vpn_tunnel_present", false)
+        val blocked = required && !vpnReady
+        proxyRequiredButUnavailable = blocked
+        if (vpnGuardLastBlocked != blocked) {
+            vpnGuardLastBlocked = blocked
+            // setHostActive(false) suspends all tabs, not just the visible
+            // navigation. Re-activate only after the VPN health signal returns.
+            geckoController?.setHostActive(!blocked)
+        }
+        vpnGuardHandler.postDelayed(vpnGuardRunnable, 500)
     }
 
     private fun proxyTrafficBlocked(): Boolean {
@@ -1904,15 +1930,22 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        geckoController?.setHostActive(true)
+        activityResumed = true
+        // Gate all existing Gecko sessions on the live VPN signal before they
+        // are allowed to resume after returning to the foreground.
+        syncProxySessionGate()
     }
 
     override fun onPause() {
+        activityResumed = false
+        vpnGuardHandler.removeCallbacks(vpnGuardRunnable)
         geckoController?.setHostActive(false)
         super.onPause()
     }
 
     override fun onDestroy() {
+        activityResumed = false
+        vpnGuardHandler.removeCallbacks(vpnGuardRunnable)
         pendingGeckoPermissionCallback?.reject()
         pendingGeckoPermissionCallback = null
         geckoController?.setHostActive(false)
