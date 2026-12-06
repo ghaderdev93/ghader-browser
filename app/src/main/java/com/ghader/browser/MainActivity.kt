@@ -698,7 +698,7 @@ class MainActivity : Activity() {
             .setPositiveButton("＋ إضافة بروكسي") { _, _ -> showProxyEditor(null) }
             .setNeutralButton("جلب بيانات وفحص الاتصال") { _, _ ->
                 val active = ProxyProfiles.active(this)
-                if (active == null || !isOn) toast("شغّل البروكسي أولاً ثم ابدأ الفحص")
+                if (active == null || !tunnelActive) toast("شغّل البروكسي أولاً ثم ابدأ الفحص")
                 else confirmProxyDiagnostics(active)
             }
             .setNegativeButton("إغلاق", null)
