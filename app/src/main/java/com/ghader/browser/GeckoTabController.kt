@@ -26,6 +26,12 @@ internal class GeckoTabController(
     private val userAgentModeProvider: () -> String = { "mobile" },
     /** Blocks explicit top-level and subframe navigation to a saved site host. */
     private val siteNavigationAllowed: (String) -> Boolean = { true },
+    /** Global and per-site permission policy supplied by the Android host. */
+    private val sitePermissionAllowed: (String, String) -> Boolean = { _, _ -> false },
+    /** Android runtime permission requests are mediated by the host Activity. */
+    private val androidPermissionRequest: (Array<String>, GeckoSession.PermissionDelegate.Callback) -> Unit = { _, callback -> callback.reject() },
+    private val trackingProtectionProvider: () -> Boolean = { true },
+    private val javaScriptAllowedProvider: () -> Boolean = { true },
 ) {
     init {
         require(contextId.isNotBlank()) { "Gecko profile context ID must not be blank" }
@@ -80,6 +86,9 @@ internal class GeckoTabController(
                 .userAgentMode(org.mozilla.geckoview.GeckoSessionSettings.USER_AGENT_MODE_MOBILE)
                 .viewportMode(org.mozilla.geckoview.GeckoSessionSettings.VIEWPORT_MODE_MOBILE)
         }
+        settingsBuilder
+            .useTrackingProtection(trackingProtectionProvider())
+            .allowJavascript(javaScriptAllowedProvider())
         val sessionSettings = settingsBuilder.build()
         val session = GeckoSession(sessionSettings)
         val tab = Tab(id = nextId++, session = session)
@@ -149,6 +158,67 @@ internal class GeckoTabController(
             override fun onNewSession(session: GeckoSession, uri: String): GeckoResult<GeckoSession>? {
                 // Pop-ups must not create unmanaged sessions outside the tab controller.
                 return GeckoResult.fromValue(null)
+            }
+        }
+        // Enforce both the app-wide switch and explicit per-site grants.
+        // Android runtime permissions are separately mediated by MainActivity.
+        session.permissionDelegate = object : GeckoSession.PermissionDelegate {
+            override fun onAndroidPermissionsRequest(
+                session: GeckoSession,
+                permissions: Array<String>?,
+                callback: GeckoSession.PermissionDelegate.Callback
+            ) {
+                if (permissions.isNullOrEmpty()) {
+                    callback.reject()
+                } else {
+                    androidPermissionRequest(permissions, callback)
+                }
+            }
+
+            override fun onContentPermissionRequest(
+                session: GeckoSession,
+                permission: GeckoSession.PermissionDelegate.ContentPermission
+            ): GeckoResult<Int> {
+                val kind = when (permission.permission) {
+                    GeckoSession.PermissionDelegate.PERMISSION_GEOLOCATION -> "location"
+                    GeckoSession.PermissionDelegate.PERMISSION_DESKTOP_NOTIFICATION -> "notifications"
+                    else -> return GeckoResult.fromValue(
+                        GeckoSession.PermissionDelegate.ContentPermission.VALUE_DENY
+                    )
+                }
+                val allowed = sitePermissionAllowed(permission.uri, kind)
+                return GeckoResult.fromValue(
+                    if (allowed) GeckoSession.PermissionDelegate.ContentPermission.VALUE_ALLOW
+                    else GeckoSession.PermissionDelegate.ContentPermission.VALUE_DENY
+                )
+            }
+
+            override fun onMediaPermissionRequest(
+                session: GeckoSession,
+                uri: String,
+                video: Array<GeckoSession.PermissionDelegate.MediaSource>?,
+                audio: Array<GeckoSession.PermissionDelegate.MediaSource>?,
+                callback: GeckoSession.PermissionDelegate.MediaCallback
+            ) {
+                val needsCamera = video != null
+                val needsMicrophone = audio != null
+                val cameraAllowed = !needsCamera || sitePermissionAllowed(uri, "camera")
+                val microphoneAllowed = !needsMicrophone || sitePermissionAllowed(uri, "microphone")
+                if (!cameraAllowed || !microphoneAllowed) {
+                    callback.reject()
+                    return
+                }
+                val camera = video?.firstOrNull {
+                    it.source == GeckoSession.PermissionDelegate.MediaSource.SOURCE_CAMERA
+                }
+                val microphone = audio?.firstOrNull {
+                    it.source == GeckoSession.PermissionDelegate.MediaSource.SOURCE_MICROPHONE
+                }
+                if ((needsCamera && camera == null) || (needsMicrophone && microphone == null)) {
+                    callback.reject()
+                } else {
+                    callback.grant(camera, microphone)
+                }
             }
         }
         session.open(runtime)

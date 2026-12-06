@@ -78,13 +78,20 @@ internal object ProxyProfiles {
 
     fun isRelayReady(): Boolean = activeRelay != null
 
-    fun save(context: Context, profile: ProxyProfile) {
+    fun save(context: Context, profile: ProxyProfile, previousName: String? = null) {
         val settings = preferences(context)
-        require(!(settings.getBoolean("vpn_tunnel_present", false) &&
-            activeName(context) == profile.name)) {
+        val currentActiveName = activeName(context)
+        val tunnelBusy = settings.getBoolean("vpn_tunnel_present", false) ||
+            GhaderVpnService.isActive || GhaderVpnService.isStarting
+        require(!(tunnelBusy && (currentActiveName == profile.name || currentActiveName == previousName))) {
             "أوقف نفق VPN قبل تعديل ملف البروكسي النشط"
         }
-        val profiles = load(context).filterNot { it.name == profile.name }.toMutableList()
+        val current = load(context)
+        require(current.none { it.name == profile.name && it.name != previousName }) {
+            "يوجد ملف بروكسي آخر بهذا الاسم؛ اختر اسماً مختلفاً"
+        }
+        val wasSelected = previousName != null && currentActiveName == previousName
+        val profiles = current.filterNot { it.name == profile.name || it.name == previousName }.toMutableList()
         profiles.add(profile)
         val array = JSONArray()
         profiles.forEach { p ->
@@ -92,17 +99,65 @@ internal object ProxyProfiles {
                 .put("type", p.type).put("username", p.username).put("password", p.password))
         }
         SecureStorage.putString(context, profileKey(context, STORE_KEY), array.toString())
+        if (wasSelected) {
+            settings.edit().putString(profileKey(context, ACTIVE_KEY), profile.name).apply()
+        }
+    }
+
+    fun delete(context: Context, profileName: String, callback: (String?) -> Unit) {
+        val settings = preferences(context)
+        val selectedName = activeName(context)
+        if (settings.getBoolean("vpn_tunnel_present", false) || GhaderVpnService.isActive || GhaderVpnService.isStarting) {
+            callback("أوقف اتصال البروكسي أولاً قبل حذف ملفاته")
+            return
+        }
+        // A selected profile remains required while VPN permission/startup is pending
+        // or after a failed start. Do not remove it underneath the fail-closed state:
+        // the user must explicitly switch the proxy off before deleting that profile.
+        if (selectedName == profileName && isRequired(context)) {
+            callback("أطفئ البروكسي من مفتاح التشغيل أولاً، ثم احذف الملف")
+            return
+        }
+        val current = load(context)
+        val remaining = current.filterNot { it.name == profileName }
+        if (remaining.size == current.size) {
+            callback("ملف البروكسي غير موجود")
+            return
+        }
+        val array = JSONArray()
+        remaining.forEach { p ->
+            array.put(JSONObject().put("name", p.name).put("host", p.host).put("port", p.port)
+                .put("type", p.type).put("username", p.username).put("password", p.password))
+        }
+        SecureStorage.putString(context, profileKey(context, STORE_KEY), array.toString())
+        if (activeName(context) == profileName) {
+            if (WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE)) {
+                ProxyController.getInstance().clearProxyOverride(proxyMainExecutor, Runnable {
+                    activeRelay?.close()
+                    activeRelay = null
+                    settings.edit().remove(profileKey(context, ACTIVE_KEY))
+                        .putBoolean(profileKey(context, REQUIRED_KEY), false).apply()
+                    callback(null)
+                })
+            } else {
+                activeRelay?.close()
+                activeRelay = null
+                settings.edit().remove(profileKey(context, ACTIVE_KEY))
+                    .putBoolean(profileKey(context, REQUIRED_KEY), false).apply()
+                callback(null)
+            }
+        } else callback(null)
     }
 
     fun activate(context: Context, profile: ProxyProfile, callback: (String?) -> Unit) {
         val settings = preferences(context)
-        val tunnelPresent = settings.getBoolean("vpn_tunnel_present", false)
+        val tunnelPresent = settings.getBoolean("vpn_tunnel_present", false) ||
+            GhaderVpnService.isActive || GhaderVpnService.isStarting
         val selectedActiveName = activeName(context)
         if (tunnelPresent && selectedActiveName != profile.name) {
             callback("أوقف نفق VPN قبل تغيير ملف البروكسي النشط")
             return
         }
-        settings.edit().putString(profileKey(context, ACTIVE_KEY), profile.name).putBoolean(profileKey(context, REQUIRED_KEY), true).apply()
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE)) {
             callback("ميزة Proxy Override غير مدعومة في إصدار WebView المثبت")
             return
@@ -120,6 +175,10 @@ internal object ProxyProfiles {
                 val oldRelay = activeRelay
                 activeRelay = relayToInstall
                 oldRelay?.close()
+                // Persist the selected/required state only after the relay is ready
+                // and the WebView override installation callback has completed.
+                settings.edit().putString(profileKey(context, ACTIVE_KEY), profile.name)
+                    .putBoolean(profileKey(context, REQUIRED_KEY), true).apply()
                 callback(null)
             })
         } catch (error: Exception) {
@@ -139,7 +198,11 @@ internal object ProxyProfiles {
             return
         }
         val settings = preferences(context)
-        val tunnelPresent = settings.getBoolean("vpn_tunnel_present", false)
+        if (GhaderVpnService.isStarting) {
+            callback("نفق VPN ما زال قيد التشغيل؛ انتظر اكتمال العملية قبل تغيير الملف")
+            return
+        }
+        val tunnelPresent = settings.getBoolean("vpn_tunnel_present", false) || GhaderVpnService.isActive
         val selectedActiveName = activeName(context)
         if (tunnelPresent && selectedActiveName != profile.name) {
             callback("أوقف نفق VPN قبل تغيير ملف البروكسي النشط")
@@ -164,7 +227,8 @@ internal object ProxyProfiles {
     }
 
     fun disconnect(context: Context, callback: (String?) -> Unit) {
-        if (preferences(context).getBoolean("vpn_tunnel_present", false)) {
+        if (preferences(context).getBoolean("vpn_tunnel_present", false) ||
+            GhaderVpnService.isActive || GhaderVpnService.isStarting) {
             callback("أوقف نفق VPN أولاً قبل فصل البروكسي؛ يجب إبقاء إعداد SOCKS5 متاحاً حتى يتوقف النفق بأمان")
             return
         }

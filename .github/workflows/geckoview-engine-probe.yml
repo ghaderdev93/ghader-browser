@@ -1,8 +1,12 @@
 name: Ghader GeckoView Browser Build
+concurrency:
+  group: ghader-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 
 on:
   push:
-    branches: [ cromite-engine-migration, geckoview-engine-migration ]
+    branches: [ cromite-engine-migration, geckoview-engine-migration, fix/proxy-manager-controls ]
   pull_request:
     branches: [ cromite-engine-migration ]
   workflow_dispatch:

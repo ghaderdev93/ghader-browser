@@ -59,6 +59,15 @@ class MainActivity : Activity() {
     private lateinit var progress: ProgressBar
     private lateinit var tabCount: TextView
     private var heroBanner: FrameLayout? = null
+    private var pendingGeckoPermissionCallback: org.mozilla.geckoview.GeckoSession.PermissionDelegate.Callback? = null
+    // Re-check the Android VPN health while the browser is foregrounded. If a
+    // required tunnel disappears (including Android revocation), suspend every
+    // GeckoSession so active pages stop background work instead of relying only
+    // on checks for the next top-level navigation.
+    private val vpnGuardHandler = Handler(Looper.getMainLooper())
+    private var activityResumed = false
+    private var vpnGuardLastBlocked: Boolean? = null
+    private val vpnGuardRunnable = Runnable { syncProxySessionGate() }
 
     companion object {
         private const val HISTORY = "history"
@@ -66,6 +75,7 @@ class MainActivity : Activity() {
         private const val PREFS = "ghader_browser_settings"
         private const val VPN_REQUEST_CODE = 7412
         private const val NOTIFICATION_PERMISSION_REQUEST_CODE = 7413
+        private const val GECKO_PERMISSION_REQUEST_CODE = 7414
         private const val NAVY = 0xFF101C32.toInt()
         private const val PANEL = 0xFF182943.toInt()
         private const val ACCENT = 0xFF62D6C8.toInt()
@@ -333,7 +343,15 @@ class MainActivity : Activity() {
             userAgentModeProvider = {
                 getSharedPreferences(PREFS, MODE_PRIVATE).getString("user_agent_mode", "mobile") ?: "mobile"
             },
-            siteNavigationAllowed = { url -> !isSiteHostBlocked(url) }
+            siteNavigationAllowed = { url -> !isSiteHostBlocked(url) },
+            sitePermissionAllowed = { url, kind -> !privateBrowsingEnabled && isSitePermissionAllowed(url, kind) },
+            androidPermissionRequest = { permissions, callback -> requestGeckoAndroidPermissions(permissions, callback) },
+            trackingProtectionProvider = {
+                getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean("tracking_protection_enabled", true)
+            },
+            javaScriptAllowedProvider = {
+                getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean("javascript_enabled", true)
+            }
         ).also { controller ->
             controller.onActiveTabChanged = { tab ->
                 address.setText(tab?.url ?: "")
@@ -358,6 +376,24 @@ class MainActivity : Activity() {
             }
         }
         geckoController?.setHostActive(true)
+    }
+
+    private fun syncProxySessionGate() {
+        if (!activityResumed) return
+        val required = ProxyProfiles.isRequired(this)
+        val preferences = getSharedPreferences(PREFS, MODE_PRIVATE)
+        val vpnReady = GhaderVpnService.isActive &&
+            preferences.getBoolean("vpn_tunnel_active", false) &&
+            preferences.getBoolean("vpn_tunnel_present", false)
+        val blocked = required && !vpnReady
+        proxyRequiredButUnavailable = blocked
+        if (vpnGuardLastBlocked != blocked) {
+            vpnGuardLastBlocked = blocked
+            // setHostActive(false) suspends all tabs, not just the visible
+            // navigation. Re-activate only after the VPN health signal returns.
+            geckoController?.setHostActive(!blocked)
+        }
+        vpnGuardHandler.postDelayed(vpnGuardRunnable, 500)
     }
 
     private fun proxyTrafficBlocked(): Boolean {
@@ -424,12 +460,19 @@ class MainActivity : Activity() {
         if (current() != null) geckoController?.navigate(target) else addTab(target)
     }
 
-    private fun siteHost(url: String): String? = runCatching { Uri.parse(url).host?.lowercase() }.getOrNull()
+    private fun siteHost(url: String): String? = runCatching {
+        Uri.parse(url).host?.lowercase()?.trimEnd('.')?.removePrefix("www.")
+    }.getOrNull()
 
     private fun isSiteHostBlocked(url: String): Boolean {
         val host = siteHost(url) ?: return false
-        val blocked = getSharedPreferences(PREFS, MODE_PRIVATE).getStringSet("blocked_site_hosts", emptySet()) ?: emptySet()
-        return blocked.contains(host)
+        val blocked = getSharedPreferences(PREFS, MODE_PRIVATE)
+            .getStringSet("blocked_site_hosts", emptySet()) ?: emptySet()
+        // A blocked domain also blocks all of its subdomains.
+        return blocked.any { entry ->
+            val domain = entry.lowercase().trimEnd('.').removePrefix("www.")
+            host == domain || host.endsWith(".$domain")
+        }
     }
 
     private fun toggleCurrentSiteBlock() {
@@ -443,8 +486,11 @@ class MainActivity : Activity() {
         } else {
             blocked.add(host)
             prefs.edit().putStringSet("blocked_site_hosts", blocked).apply()
+            // Stop the current document immediately and replace it with a blank page.
+            // NavigationDelegate then rejects future visits to this host and its subdomains.
             geckoController?.stop()
-            toast("تم حظر التنقل إلى $host داخل المتصفح")
+            geckoController?.navigate("about:blank")
+            toast("تم حظر $host ونطاقاته الفرعية داخل المتصفح")
         }
     }
 
@@ -460,42 +506,90 @@ class MainActivity : Activity() {
     }
 
     private fun showMainMenu() {
-        val entries = arrayOf(
-            "＋  تبويب جديد",
-            "✨  جلسة نظيفة جديدة",
-            if (privateBrowsingEnabled) "🕶  إيقاف التصفح الخاص" else "🕶  تشغيل التصفح الخاص",
-            "▣  التبويبات وإغلاق التبويب الحالي",
-            "👤  ملفات التصفح",
-            "☆  المفضلة",
-            "◷  سجل التصفح",
-            "⇩  التنزيلات",
-            "🌐  مدير البروكسي",
-            "⌫  حذف بيانات التصفح",
-            "▱  إظهار/إخفاء لافتة تصفّح بثقة",
-            "🛡  الحماية والخصوصية",
-            "⚙  إعدادات المتصفح",
-            "🚫  حظر/إلغاء حظر الموقع الحالي",
-            "إغلاق المتصفح"
-        )
-        AlertDialog.Builder(this).setTitle("GHADER BROWSER").setItems(entries.map { uiText(it) }.toTypedArray()) { _, which ->
-            when (which) {
-                0 -> addTab(homeUrl())
-                1 -> startCleanSession()
-                2 -> togglePrivateBrowsing()
-                3 -> showTabs()
-                4 -> showProfileManager()
-                5 -> showBookmarks()
-                6 -> showHistory()
-                7 -> showDownloadsInfo()
-                8 -> showProxyManager()
-                9 -> showClearDataDialog()
-                10 -> heroBanner?.let { banner -> banner.visibility = if (banner.visibility == View.VISIBLE) View.GONE else View.VISIBLE }
-                11 -> showProtection()
-                12 -> showSettings()
-                13 -> toggleCurrentSiteBlock()
-                14 -> finish()
+        lateinit var menuDialog: AlertDialog
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(10), dp(16), dp(12))
+            setBackgroundColor(BG)
+        }
+        fun section(title: String) {
+            val heading = label(title, 12f, MUTED, true).apply {
+                setPadding(dp(4), dp(12), dp(4), dp(7))
             }
-        }.setNegativeButton("إغلاق القائمة", null).show()
+            content.addView(heading)
+        }
+        fun item(title: String, subtitle: String, click: () -> Unit) {
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(15), dp(11), dp(15), dp(11))
+                background = rounded(WHITE, 14)
+                elevation = dp(1).toFloat()
+                isClickable = true
+                isFocusable = true
+                setOnClickListener {
+                    menuDialog.dismiss()
+                    click()
+                }
+            }
+            card.addView(label(title, 14f, NAVY, true))
+            card.addView(label(subtitle, 11f, MUTED).apply {
+                setPadding(0, dp(3), 0, 0)
+            })
+            val params = LinearLayout.LayoutParams(-1, -2)
+            params.bottomMargin = dp(7)
+            content.addView(card, params)
+        }
+
+        content.addView(label("GHADER BROWSER", 18f, NAVY, true).apply {
+            setPadding(dp(4), dp(4), dp(4), dp(2))
+        })
+        content.addView(label("القائمة الرئيسية", 12f, MUTED).apply {
+            setPadding(dp(4), 0, dp(4), dp(8))
+        })
+
+        section("التصفح")
+        item("＋  تبويب جديد", "فتح صفحة جديدة",) { addTab(homeUrl()) }
+        item("✨  جلسة نظيفة جديدة", "بدء جلسة منفصلة",) { startCleanSession() }
+        item(
+            if (privateBrowsingEnabled) "🕶  إيقاف التصفح الخاص" else "🕶  تشغيل التصفح الخاص",
+            "التحكم بوضع التصفح الخاص"
+        ) { togglePrivateBrowsing() }
+        item("▣  التبويبات", "عرض التبويبات المفتوحة وإدارتها") { showTabs() }
+
+        section("بيانات التصفح")
+        item("👤  ملفات التصفح", "إدارة الملفات ومساحات التصفح المنفصلة") { showProfileManager() }
+        item("☆  المفضلة", "الصفحات المحفوظة") { showBookmarks() }
+        item("◷  سجل التصفح", "عرض سجل المواقع") { showHistory() }
+        item("⇩  التنزيلات", "حالة التنزيلات المتاحة") { showDownloadsInfo() }
+        item("⌫  حذف بيانات التصفح", "مسح بيانات المواقع والسجل والمفضلة") { showClearDataDialog() }
+
+        section("الحماية والاتصال")
+        item("🌐  مدير البروكسي", "تشغيل أو إيقاف البروكسي وإدارة ملفاته") { showProxyManager() }
+        item("🛡  الحماية والخصوصية", "إعدادات الخصوصية وفحوص الاتصال") { showProtection() }
+        item("🚫  حظر الموقع الحالي", "تبديل حظر الموقع المفتوح") { toggleCurrentSiteBlock() }
+
+        section("إعدادات المتصفح")
+        item("⚙  إعدادات المتصفح", "اللغة ومحرك البحث وهوية العرض") { showSettings() }
+        item("▱  لافتة الصفحة الرئيسية", "إظهار أو إخفاء لافتة التصفح") {
+            heroBanner?.let { banner ->
+                banner.visibility = if (banner.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+            }
+        }
+        item("إغلاق المتصفح", "الخروج من Ghader Browser") { finish() }
+
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            addView(content)
+        }
+        menuDialog = AlertDialog.Builder(this)
+            .setView(scroll)
+            .setNegativeButton("إغلاق القائمة", null)
+            .create()
+        menuDialog.show()
+        menuDialog.window?.setLayout(
+            (resources.displayMetrics.widthPixels * 0.94f).toInt(),
+            dp(620).coerceAtMost((resources.displayMetrics.heightPixels * 0.82f).toInt())
+        )
     }
 
     private fun showProfileManager() {
@@ -538,7 +632,7 @@ class MainActivity : Activity() {
         proxyRequiredButUnavailable = true
         geckoController?.stop()
         val preferences = getSharedPreferences(PREFS, MODE_PRIVATE)
-        val tunnelPresent = preferences.getBoolean("vpn_tunnel_present", false) || GhaderVpnService.isActive
+        val tunnelPresent = preferences.getBoolean("vpn_tunnel_present", false) || GhaderVpnService.isActive || GhaderVpnService.isStarting
 
         fun finishSwitch() {
             if (!ProfileContexts.select(this, profileId)) {
@@ -580,7 +674,7 @@ class MainActivity : Activity() {
         val deadline = android.os.SystemClock.uptimeMillis() + 8_000
         val poll = object : Runnable {
             override fun run() {
-                val stillPresent = preferences.getBoolean("vpn_tunnel_present", false) || GhaderVpnService.isActive
+                val stillPresent = preferences.getBoolean("vpn_tunnel_present", false) || GhaderVpnService.isActive || GhaderVpnService.isStarting
                 if (!stillPresent) {
                     finishSwitch()
                 } else if (android.os.SystemClock.uptimeMillis() < deadline) {
@@ -631,33 +725,162 @@ class MainActivity : Activity() {
 
     private fun showProxyManager() {
         val profiles = ProxyProfiles.load(this)
-        val rows = profiles.map { p ->
-            val auth = if (p.username.isBlank()) "بدون مصادقة" else "بمصادقة"
-            "${p.name}  •  ${p.type}  •  ${p.host}:${p.port}  •  $auth"
-        }.toMutableList()
-        rows.add("تصفح عادي بدون بروكسي")
+        val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
+        val tunnelActive = GhaderVpnService.isActive && prefs.getBoolean("vpn_tunnel_active", false)
+        val proxyRequired = ProxyProfiles.isRequired(this)
+        val activeProfile = ProxyProfiles.active(this)
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(12), dp(16), dp(12))
+            setBackgroundColor(BG)
+        }
 
-        // The Add action is a dedicated, always-visible dialog button,
-        // not a hidden row at the bottom of a selectable list.
-        AlertDialog.Builder(this)
-            .setTitle("🌐 Ghader Proxy Manager\nاختر بروكسياً أو أضف اتصالاً جديداً")
-            .setItems(rows.toTypedArray()) { _, index ->
-                if (index == profiles.size) {
-                    stopVpnAndDisconnect()
-                } else {
-                    showProxyReportAfterConnect = true
-                    activateVpnProfileSafely(profiles[index])
+        val statusCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            background = rounded(WHITE, 16)
+            elevation = dp(1).toFloat()
+        }
+        statusCard.addView(label(
+            when {
+                tunnelActive -> "● متصل عبر البروكسي"
+                proxyRequired -> "⚠ البروكسي مطلوب لكن النفق غير جاهز — التصفح محجوب"
+                else -> "○ الاتصال المباشر — البروكسي متوقف"
+            }, 14f, NAVY, true
+        ))
+        statusCard.addView(label(
+            activeProfile?.let { "الملف المحدد: ${it.name}  •  ${it.host}:${it.port}" }
+                ?: "لا يوجد بروكسي محدد حالياً",
+            11f, MUTED
+        ).apply { setPadding(0, dp(5), 0, 0) })
+        val toggle = android.widget.Switch(this).apply {
+            text = "تشغيل البروكسي"
+            textSize = 15f
+            isChecked = proxyRequired
+            // The checked state represents the required fail-closed mode.
+        }
+        statusCard.addView(toggle, LinearLayout.LayoutParams(-1, -2).apply {
+            topMargin = dp(8)
+        })
+        toggle.setOnCheckedChangeListener { _, checked ->
+            if (checked) {
+                val selected = ProxyProfiles.active(this)
+                if (selected != null) activateVpnProfileSafely(selected)
+                else if (profiles.isNotEmpty()) showProxyProfilePicker(profiles) {
+                    toggle.isChecked = ProxyProfiles.isRequired(this)
                 }
+                else {
+                    toggle.isChecked = false
+                    showProxyEditor(null)
+                }
+            } else stopVpnAndDisconnect()
+        }
+        panel.addView(statusCard, LinearLayout.LayoutParams(-1, -2).apply {
+            bottomMargin = dp(12)
+        })
+
+        panel.addView(label("إدارة ملفات البروكسي", 14f, NAVY, true).apply {
+            setPadding(dp(2), dp(4), dp(2), dp(8))
+        })
+        if (profiles.isEmpty()) {
+            val empty = LinearLayout(this).apply {
+                setPadding(dp(14), dp(14), dp(14), dp(14))
+                background = rounded(WHITE, 14)
+                addView(label("لا توجد ملفات بروكسي محفوظة. أضف ملفاً للبدء.", 12f, MUTED))
             }
-            .setPositiveButton("＋ إضافة بروكسي SOCKS5") { _, _ ->
-                showAddProxyDialog()
+            panel.addView(empty, LinearLayout.LayoutParams(-1, -2).apply {
+                bottomMargin = dp(10)
+            })
+        } else {
+            profiles.forEach { profile ->
+                val isSelected = activeProfile?.name == profile.name
+                val card = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp(14), dp(11), dp(14), dp(11))
+                    background = rounded(WHITE, 14)
+                    elevation = dp(1).toFloat()
+                }
+                card.addView(label(
+                    (if (isSelected) "✓  " else "") + profile.name,
+                    14f, NAVY, true
+                ))
+                card.addView(label(
+                    "${profile.host}:${profile.port}  •  ${profile.type}",
+                    11f, MUTED
+                ).apply { setPadding(0, dp(3), 0, dp(8)) })
+                val manage = action(
+                    if (isSelected && tunnelActive) "إدارة البروكسي المتصل" else "اختيار وتشغيل / تعديل / حذف",
+                    { showProxyProfileActions(profile) },
+                    primary = isSelected
+                )
+                card.addView(manage, LinearLayout.LayoutParams(-1, -2))
+                panel.addView(card, LinearLayout.LayoutParams(-1, -2).apply {
+                    bottomMargin = dp(8)
+                })
             }
-            .setNeutralButton("جلب بيانات البروكسي وفحص الاتصال") { _, _ ->
-                val active = ProxyProfiles.active(this)
-                if (active == null) toast("أضف بروكسي وفعّله أولاً") else confirmProxyDiagnostics(active)
+        }
+
+        val addButton = action("＋ إضافة بروكسي جديد", { showProxyEditor(null) }, primary = true)
+        panel.addView(addButton, LinearLayout.LayoutParams(-1, -2).apply {
+            topMargin = dp(2)
+            bottomMargin = dp(8)
+        })
+        val diagnosticsButton = action("⌁ جلب بيانات البروكسي وفحص الاتصال", {
+            val active = ProxyProfiles.active(this)
+            val ready = GhaderVpnService.isActive &&
+                getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean("vpn_tunnel_active", false)
+            if (active == null || !ready) {
+                toast("شغّل البروكسي المطلوب أولاً ثم ابدأ الفحص")
+            } else {
+                confirmProxyDiagnostics(active)
             }
+        })
+        panel.addView(diagnosticsButton, LinearLayout.LayoutParams(-1, -2))
+
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            addView(panel)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("إدارة البروكسي")
+            .setView(scroll)
             .setNegativeButton("إغلاق", null)
             .show()
+    }
+
+    private fun showProxyProfilePicker(profiles: List<ProxyProfile>, onCancel: () -> Unit = {}) {
+        val dialog = AlertDialog.Builder(this).setTitle("اختر البروكسي للتشغيل")
+            .setItems(profiles.map { "${it.name} — ${it.host}:${it.port}" }.toTypedArray()) { _, index ->
+                activateVpnProfileSafely(profiles[index])
+            }.setNegativeButton("إلغاء") { _, _ -> onCancel() }
+            .create()
+        dialog.setOnCancelListener { onCancel() }
+        dialog.show()
+    }
+
+    private fun showProxyProfileActions(profile: ProxyProfile) {
+        AlertDialog.Builder(this).setTitle(profile.name)
+            .setItems(arrayOf("تشغيل هذا البروكسي", "تعديل البيانات", "حذف البروكسي", "جلب البيانات وفحص الاتصال")) { _, action ->
+                when (action) {
+                    0 -> activateVpnProfileSafely(profile)
+                    1 -> showProxyEditor(profile)
+                    2 -> AlertDialog.Builder(this).setTitle("حذف البروكسي")
+                        .setMessage("هل تريد حذف ${profile.name} نهائياً من الملفات المحفوظة؟")
+                        .setPositiveButton("حذف") { _, _ ->
+                            ProxyProfiles.delete(this, profile.name) { error ->
+                                if (error == null) toast("تم حذف ملف البروكسي")
+                                else toast(error)
+                            }
+                        }.setNegativeButton("إلغاء", null).show()
+                    3 -> {
+                        if (ProxyProfiles.active(this)?.name == profile.name &&
+                            GhaderVpnService.isActive &&
+                            getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean("vpn_tunnel_active", false)) {
+                            confirmProxyDiagnostics(profile)
+                        } else toast("شغّل هذا البروكسي أولاً ثم أعد الفحص")
+                    }
+                }
+            }.setNegativeButton("إغلاق", null).show()
     }
 
 
@@ -677,9 +900,14 @@ class MainActivity : Activity() {
         proxyRequiredButUnavailable = true
         geckoController?.stop()
         val preferences = getSharedPreferences(PREFS, MODE_PRIVATE)
-        val tunnelPresent = preferences.getBoolean("vpn_tunnel_present", false) || GhaderVpnService.isActive
-        if (!tunnelPresent || ProxyProfiles.active(this)?.name == profile.name) {
+        val tunnelPresent = preferences.getBoolean("vpn_tunnel_present", false) || GhaderVpnService.isActive || GhaderVpnService.isStarting
+        if (!tunnelPresent) {
             activateVpnProfile(profile)
+            return
+        }
+        if (ProxyProfiles.active(this)?.name == profile.name) {
+            val tunnelReady = GhaderVpnService.isActive && preferences.getBoolean("vpn_tunnel_active", false)
+            toast(if (tunnelReady) "هذا البروكسي متصل بالفعل" else "نفق هذا البروكسي ما زال قائماً أو متوقف المحرك؛ أطفئه أولاً ثم أعد تشغيله")
             return
         }
         stopGhaderVpn()
@@ -687,7 +915,7 @@ class MainActivity : Activity() {
         val deadline = android.os.SystemClock.uptimeMillis() + 8_000
         val poll = object : Runnable {
             override fun run() {
-                val stillPresent = preferences.getBoolean("vpn_tunnel_present", false) || GhaderVpnService.isActive
+                val stillPresent = preferences.getBoolean("vpn_tunnel_present", false) || GhaderVpnService.isActive || GhaderVpnService.isStarting
                 if (!stillPresent) {
                     activateVpnProfile(profile)
                 } else if (android.os.SystemClock.uptimeMillis() < deadline) {
@@ -708,12 +936,12 @@ class MainActivity : Activity() {
         val poll = object : Runnable {
             override fun run() {
                 val present = getSharedPreferences(PREFS, MODE_PRIVATE)
-                    .getBoolean("vpn_tunnel_present", false)
+                    .getBoolean("vpn_tunnel_present", false) || GhaderVpnService.isActive || GhaderVpnService.isStarting
                 if (!present) {
                     ProxyProfiles.disconnect(this@MainActivity) { error ->
                         if (error == null) {
                             proxyRequiredButUnavailable = false
-                            if (tabs.isEmpty()) addTab(homeUrl())
+                            if (tabs.isEmpty()) addTab(homeUrl()) else geckoController?.reload()
                             toast("تم فصل VPN والبروكسي؛ التصفح العادي متاح")
                         } else toast(error)
                     }
@@ -765,6 +993,19 @@ class MainActivity : Activity() {
                 toast("قد لا يظهر إشعار VPN في درج الإشعارات، لكن يمكن متابعة تشغيل النفق")
             }
             continueVpnPermissionAndStart()
+        } else if (requestCode == GECKO_PERMISSION_REQUEST_CODE) {
+            val callback = pendingGeckoPermissionCallback
+            pendingGeckoPermissionCallback = null
+            if (callback != null) {
+                if (grantResults.isNotEmpty() && grantResults.all { it == PackageManager.PERMISSION_GRANTED }) callback.grant()
+                else callback.reject()
+            }
+        } else if (requestCode == 7415) {
+            if (grantResults.firstOrNull() != PackageManager.PERMISSION_GRANTED) {
+                getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                    .putBoolean("permission_notifications_enabled", false).apply()
+                toast("لم يُمنح إذن إشعارات Android؛ بقيت إشعارات المواقع متوقفة")
+            }
         }
     }
 
@@ -795,7 +1036,7 @@ class MainActivity : Activity() {
                 val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
                 if (GhaderVpnService.isActive && prefs.getBoolean("vpn_tunnel_active", false)) {
                     proxyRequiredButUnavailable = false
-                    if (tabs.isEmpty()) addTab(homeUrl())
+                    if (tabs.isEmpty()) addTab(homeUrl()) else geckoController?.reload()
                     if (showProxyReportAfterConnect) {
                         showProxyReportAfterConnect = false
                         showProxyConnectedActions()
@@ -889,55 +1130,54 @@ class MainActivity : Activity() {
             .show()
     }
 
-    private fun showAddProxyDialog() {
+    private fun showProxyEditor(existing: ProxyProfile?) {
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(8), dp(20), dp(4))
         }
-        fun field(hintText: String, type: Int = android.text.InputType.TYPE_CLASS_TEXT): EditText {
+        fun field(hintText: String, type: Int = android.text.InputType.TYPE_CLASS_TEXT, value: String = ""): EditText {
             return EditText(this).apply {
                 hint = hintText
                 inputType = type
                 setSingleLine(true)
                 textSize = 15f
+                setText(value)
             }.also { panel.addView(it) }
         }
-        val host = field("عنوان IP رقمي لخادم SOCKS5")
-        val port = field("Port", android.text.InputType.TYPE_CLASS_NUMBER)
-        val username = field("اسم المستخدم")
-        val password = field("كلمة المرور", android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD)
-        val dialog = AlertDialog.Builder(this).setTitle("إعداد اتصال SOCKS5").setView(panel)
-            .setMessage("أدخل بيانات البروكسي التي زوّدك بها مزوّد الخدمة. تُحفظ بيانات الدخول مشفّرة على الجهاز.")
-            .setNegativeButton("إلغاء", null).setPositiveButton("حفظ وتفعيل", null).create()
+        val name = field("اسم ملف البروكسي", value = existing?.name ?: "")
+        val host = field("عنوان IP لخادم SOCKS5", value = existing?.host ?: "")
+        val port = field("Port", android.text.InputType.TYPE_CLASS_NUMBER, existing?.port?.toString() ?: "")
+        val username = field("اسم المستخدم", value = existing?.username ?: "")
+        val password = field("كلمة المرور", android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD, existing?.password ?: "")
+        val dialog = AlertDialog.Builder(this).setTitle(if (existing == null) "إضافة بروكسي SOCKS5" else "تعديل البروكسي")
+            .setView(panel)
+            .setMessage("أدخل بيانات مزوّد البروكسي. تُحفظ بيانات الدخول مشفّرة على الجهاز. أوقف الاتصال قبل تعديل الملف النشط.")
+            .setNegativeButton("إلغاء", null).setPositiveButton("حفظ", null).create()
         dialog.setOnShowListener {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val n = name.text.toString().trim()
                 val h = host.text.toString().trim()
                 val p = port.text.toString().toIntOrNull()
-                if (h.isBlank() || h.any { it.isWhitespace() || it == '/' || it == '@' } || p == null || p !in 1..65535) {
-                    toast("تحقق من عنوان IP والمنفذ")
+                if (n.isBlank() || h.isBlank() || h.any { it.isWhitespace() || it == '/' || it == '@' } || p == null || p !in 1..65535) {
+                    toast("تحقق من الاسم وعنوان IP والمنفذ")
                     return@setOnClickListener
                 }
                 if (runCatching { VpnRoutePlanner.endpointPrefix(h) }.isFailure) {
-                    toast("أدخل عنوان IP رقمي صحيحاً (IPv4 أو IPv6)؛ أسماء النطاقات غير مدعومة حالياً")
+                    toast("حالياً نفق SOCKS5 يحتاج عنوان IP رقمي صحيحاً، وليس اسم نطاق")
                     return@setOnClickListener
                 }
-                val scheme = "SOCKS5"
                 if (username.text.isBlank() != password.text.isBlank()) {
-                    toast("أدخل اسم المستخدم وكلمة المرور معاً")
+                    toast("أدخل اسم المستخدم وكلمة المرور معاً أو اتركهما فارغين")
                     return@setOnClickListener
                 }
-                val profile = ProxyProfile("$scheme $h:$p",
-                    h, p, scheme, username.text.toString(), password.text.toString())
+                val profile = ProxyProfile(n, h, p, "SOCKS5", username.text.toString(), password.text.toString())
                 try {
-                    ProxyProfiles.save(this, profile)
+                    ProxyProfiles.save(this, profile, existing?.name)
+                    toast("تم حفظ ملف البروكسي. شغّله من مفتاح التشغيل عند الحاجة.")
+                    dialog.dismiss()
                 } catch (error: IllegalArgumentException) {
                     toast(error.message ?: "أوقف VPN قبل تعديل ملف البروكسي النشط")
-                    return@setOnClickListener
                 }
-                proxyRequiredButUnavailable = true
-                showProxyReportAfterConnect = true
-                activateVpnProfileSafely(profile)
-                dialog.dismiss()
             }
         }
         dialog.show()
@@ -1217,6 +1457,114 @@ class MainActivity : Activity() {
             .setPositiveButton("حسناً", null).show()
     }
 
+    private fun permissionHost(url: String): String? =
+        runCatching { Uri.parse(url).host?.lowercase(java.util.Locale.ROOT)?.trimEnd('.') }
+            .getOrNull()?.takeIf { it.isNotBlank() }
+
+    private fun sitePermissionKey(host: String, kind: String): String =
+        "site_permission_${ProfileContexts.activeId(this)}_${kind}_${host}"
+
+    private fun isSitePermissionAllowed(url: String, kind: String): Boolean {
+        if (privateBrowsingEnabled) return false
+        val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
+        val globalKey = when (kind) {
+            "location" -> "permission_location_enabled"
+            "camera" -> "permission_camera_enabled"
+            "microphone" -> "permission_microphone_enabled"
+            "notifications" -> "permission_notifications_enabled"
+            else -> return false
+        }
+        if (!prefs.getBoolean(globalKey, false)) return false
+        val host = permissionHost(url) ?: return false
+        return prefs.getBoolean(sitePermissionKey(host, kind), false)
+    }
+
+    private fun requestGeckoAndroidPermissions(
+        permissions: Array<String>,
+        callback: org.mozilla.geckoview.GeckoSession.PermissionDelegate.Callback
+    ) {
+        if (pendingGeckoPermissionCallback != null) {
+            callback.reject()
+            return
+        }
+        val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
+        val allowed = permissions.all { permission ->
+            when (permission) {
+                Manifest.permission.ACCESS_FINE_LOCATION,
+                Manifest.permission.ACCESS_COARSE_LOCATION -> isSitePermissionAllowed(current()?.url.orEmpty(), "location")
+                Manifest.permission.CAMERA -> isSitePermissionAllowed(current()?.url.orEmpty(), "camera")
+                Manifest.permission.RECORD_AUDIO -> isSitePermissionAllowed(current()?.url.orEmpty(), "microphone")
+                Manifest.permission.POST_NOTIFICATIONS -> isSitePermissionAllowed(current()?.url.orEmpty(), "notifications")
+                else -> false
+            }
+        }
+        if (!allowed) {
+            callback.reject()
+            return
+        }
+        val missing = permissions.filter {
+            checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED
+        }.toTypedArray()
+        if (missing.isEmpty()) {
+            callback.grant()
+            return
+        }
+        pendingGeckoPermissionCallback = callback
+        try {
+            requestPermissions(missing, GECKO_PERMISSION_REQUEST_CODE)
+        } catch (_: Exception) {
+            pendingGeckoPermissionCallback = null
+            callback.reject()
+        }
+    }
+
+    private fun addPermissionSwitch(
+        parent: LinearLayout,
+        title: String,
+        kind: String,
+        globalKey: String,
+        host: String?
+    ) {
+        val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
+        val global = android.widget.Switch(this).apply {
+            text = title
+            textSize = 14f
+            isChecked = prefs.getBoolean(globalKey, false)
+        }
+        parent.addView(global, LinearLayout.LayoutParams(-1, -2).apply {
+            bottomMargin = dp(4)
+        })
+        var siteSwitch: android.widget.Switch? = null
+        if (host != null) {
+            siteSwitch = android.widget.Switch(this).apply {
+                text = "السماح لهذا الموقع ($host)"
+                textSize = 12f
+                isChecked = !privateBrowsingEnabled && prefs.getBoolean(sitePermissionKey(host, kind), false)
+                isEnabled = global.isChecked && !privateBrowsingEnabled
+            }
+            parent.addView(siteSwitch, LinearLayout.LayoutParams(-1, -2).apply {
+                bottomMargin = dp(8)
+            })
+            siteSwitch?.setOnCheckedChangeListener { _, enabled ->
+                prefs.edit().putBoolean(sitePermissionKey(host, kind), enabled).apply()
+                geckoController?.reload()
+            }
+        }
+        global.setOnCheckedChangeListener { _, enabled ->
+            prefs.edit().putBoolean(globalKey, enabled).apply()
+            siteSwitch?.isEnabled = enabled && !privateBrowsingEnabled
+            if (!enabled && host != null) {
+                siteSwitch?.isChecked = false
+                prefs.edit().putBoolean(sitePermissionKey(host, kind), false).apply()
+            }
+            if (enabled && kind == "notifications" && Build.VERSION.SDK_INT >= 33 &&
+                checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 7415)
+            }
+            geckoController?.reload()
+        }
+    }
+
     private fun showProtection() {
         val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
         val proxy = ProxyProfiles.active(this)
@@ -1228,6 +1576,9 @@ class MainActivity : Activity() {
             else -> "ملف SOCKS5 محفوظ لكن نشاط النفق غير مؤكد"
         }
         val fingerprintOn = prefs.getBoolean("fingerprinting_protection", true)
+        val trackingOn = prefs.getBoolean("tracking_protection_enabled", true)
+        val javaScriptOn = prefs.getBoolean("javascript_enabled", true)
+        val thirdPartyCookiesBlocked = prefs.getBoolean("third_party_cookies_blocked", true)
         val gpcOn = prefs.getBoolean("gpc_enabled", true)
 
         val content = LinearLayout(this).apply {
@@ -1248,6 +1599,66 @@ class MainActivity : Activity() {
             content.addView(view, params)
         }
 
+        info("أذونات المواقع", "كل الأذونات متوقفة افتراضياً. شغّل الإذن العام ثم اسمح للموقع الحالي بشكل مستقل. يمكن إيقاف الإذن العام فوراً.")
+        val currentHost = current()?.url?.let(::permissionHost)
+        addPermissionSwitch(content, "السماح بالموقع الجغرافي", "location", "permission_location_enabled", currentHost)
+        addPermissionSwitch(content, "السماح بالكاميرا", "camera", "permission_camera_enabled", currentHost)
+        addPermissionSwitch(content, "السماح بالميكروفون", "microphone", "permission_microphone_enabled", currentHost)
+        addPermissionSwitch(content, "السماح بإشعارات المواقع", "notifications", "permission_notifications_enabled", currentHost)
+        if (currentHost == null) info("أذونات الموقع الحالي", "افتح موقعاً أولاً لإدارة أذوناته الفردية.")
+        info("منع التتبع", if (trackingOn)
+            "حماية التتبع المدمجة في GeckoView مفعّلة على التبويبات. تحظر فئات من المتعقبات المعروفة؛ ليست مانع إعلانات شاملاً."
+            else "حماية التتبع متوقفة.")
+        val trackingSwitch = android.widget.Switch(this).apply {
+            text = "تشغيل حماية التتبع"
+            textSize = 14f
+            isChecked = trackingOn
+        }
+        content.addView(trackingSwitch, LinearLayout.LayoutParams(-1, -2).apply {
+            bottomMargin = dp(8)
+        })
+        trackingSwitch.setOnCheckedChangeListener { _, enabled ->
+            prefs.edit().putBoolean("tracking_protection_enabled", enabled).apply()
+            geckoController?.allTabs?.forEach { tab ->
+                tab.session.settings.setUseTrackingProtection(enabled)
+            }
+            toast(if (enabled) "تم تشغيل حماية التتبع في GeckoView" else "تم إيقاف حماية التتبع")
+        }
+        info("JavaScript", if (javaScriptOn)
+            "مسموح للمواقع بتشغيل JavaScript. إيقافه قد يعطّل وظائف كثيرة في المواقع."
+            else "JavaScript محظور على التبويبات.")
+        val javaScriptSwitch = android.widget.Switch(this).apply {
+            text = "السماح بتشغيل JavaScript"
+            textSize = 14f
+            isChecked = javaScriptOn
+        }
+        content.addView(javaScriptSwitch, LinearLayout.LayoutParams(-1, -2).apply {
+            bottomMargin = dp(8)
+        })
+        javaScriptSwitch.setOnCheckedChangeListener { _, enabled ->
+            prefs.edit().putBoolean("javascript_enabled", enabled).apply()
+            geckoController?.allTabs?.forEach { tab ->
+                tab.session.settings.setAllowJavascript(enabled)
+            }
+            toast(if (enabled) "تم السماح بـ JavaScript" else "تم حظر JavaScript")
+        }
+        info("ملفات تعريف الارتباط الخارجية", if (thirdPartyCookiesBlocked)
+            "عزل ملفات تعريف الارتباط الخارجية مفعّل عبر إعداد GeckoView؛ قد تتأثر بعض خدمات تسجيل الدخول والتضمين."
+            else "السماح بملفات تعريف الارتباط الخارجية مفعّل.")
+        val thirdPartyCookieSwitch = android.widget.Switch(this).apply {
+            text = "حظر / عزل ملفات الارتباط الخارجية"
+            textSize = 14f
+            isChecked = thirdPartyCookiesBlocked
+        }
+        content.addView(thirdPartyCookieSwitch, LinearLayout.LayoutParams(-1, -2).apply {
+            bottomMargin = dp(8)
+        })
+        thirdPartyCookieSwitch.setOnCheckedChangeListener { _, enabled ->
+            prefs.edit().putBoolean("third_party_cookies_blocked", enabled).apply()
+            GhaderGeckoRuntime.applyBrowserPreferences(this)
+            geckoController?.reload()
+            toast(if (enabled) "تم تفعيل عزل ملفات الارتباط الخارجية" else "تم السماح بملفات الارتباط الخارجية")
+        }
         info("حالة اتصال المتصفح", proxyStatus)
         info("حماية بصمة المتصفح", if (fingerprintOn)
             "مفعّلة عبر حماية GeckoView المدمجة. تقلل بعض إشارات البصمة ولا تجعل الجهاز مجهولاً."
@@ -1296,23 +1707,71 @@ class MainActivity : Activity() {
     }
 
     private fun showSettings() {
-        val options = arrayOf(
-            "محرك البحث", "هوية الجهاز (User-Agent)", "حجم النص داخل المواقع", "لغة المتصفح",
-            "مدير البروكسي وإعداداته", "ملفات الأجهزة", "حذف بيانات التصفح", "الحماية والخصوصية", "حالة Ghader VPN"
-        ).map { uiText(it) }.toTypedArray()
-        AlertDialog.Builder(this).setTitle(uiText("إعدادات Ghader Browser")).setItems(options) { _, index ->
-            when (index) {
-                0 -> chooseSearchProvider()
-                1 -> chooseUserAgent()
-                2 -> chooseTextZoom()
-                3 -> chooseLanguage()
-                4 -> showProxyManager()
-                5 -> chooseDeviceProfile()
-                6 -> showClearDataDialog()
-                7 -> showProtection()
-                8 -> showVpnStatus()
+        lateinit var settingsDialog: AlertDialog
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(10), dp(16), dp(12))
+            setBackgroundColor(BG)
+        }
+        fun section(title: String) {
+            content.addView(label(title, 12f, MUTED, true).apply {
+                setPadding(dp(4), dp(12), dp(4), dp(7))
+            })
+        }
+        fun item(title: String, description: String, click: () -> Unit) {
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(15), dp(11), dp(15), dp(11))
+                background = rounded(WHITE, 14)
+                elevation = dp(1).toFloat()
+                isClickable = true
+                isFocusable = true
+                setOnClickListener {
+                    settingsDialog.dismiss()
+                    click()
+                }
             }
-        }.setNegativeButton("إغلاق", null).show()
+            card.addView(label(title, 14f, NAVY, true))
+            card.addView(label(description, 11f, MUTED).apply {
+                setPadding(0, dp(3), 0, 0)
+            })
+            content.addView(card, LinearLayout.LayoutParams(-1, -2).apply {
+                bottomMargin = dp(7)
+            })
+        }
+
+        content.addView(label("إعدادات Ghader Browser", 18f, NAVY, true).apply {
+            setPadding(dp(4), dp(4), dp(4), dp(2))
+        })
+        content.addView(label("تحكم بإعدادات المتصفح والاتصال", 12f, MUTED).apply {
+            setPadding(dp(4), 0, dp(4), dp(8))
+        })
+
+        section("التصفح والمظهر")
+        item("محرك البحث", "اختيار DuckDuckGo أو Bing أو Google") { chooseSearchProvider() }
+        item("لغة المتصفح", "العربية أو English أو لغة النظام") { chooseLanguage() }
+        item("حجم النص داخل المواقع", "تغيير حجم النص المعروض") { chooseTextZoom() }
+        item("وضع الهاتف أو سطح المكتب", "تطبيق User-Agent وViewport على التبويبات الجديدة") { chooseUserAgent() }
+
+        section("الخصوصية والأمان")
+        item("الحماية والخصوصية", "حماية البصمة وإشارة الخصوصية وفحوص الشبكة") { showProtection() }
+        item("مدير البروكسي", "إضافة وتعديل وحذف وتشغيل ملفات SOCKS5") { showProxyManager() }
+        item("حالة Ghader VPN", "عرض حالة النفق وآخر خطأ معروف") { showVpnStatus() }
+        item("ملفات الأجهزة", "عرض ما هو مدعوم فعلياً وحدود محاكاة الأجهزة") { chooseDeviceProfile() }
+
+        section("البيانات")
+        item("حذف بيانات التصفح", "مسح بيانات المواقع والسجل وملفات الارتباط") { showClearDataDialog() }
+
+        val scroll = ScrollView(this).apply { isFillViewport = true; addView(content) }
+        settingsDialog = AlertDialog.Builder(this)
+            .setView(scroll)
+            .setNegativeButton("إغلاق", null)
+            .create()
+        settingsDialog.show()
+        settingsDialog.window?.setLayout(
+            (resources.displayMetrics.widthPixels * 0.94f).toInt(),
+            dp(620).coerceAtMost((resources.displayMetrics.heightPixels * 0.82f).toInt())
+        )
     }
 
     private fun chooseSearchProvider() {
@@ -1471,15 +1930,25 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        geckoController?.setHostActive(true)
+        activityResumed = true
+        // Gate all existing Gecko sessions on the live VPN signal before they
+        // are allowed to resume after returning to the foreground.
+        syncProxySessionGate()
     }
 
     override fun onPause() {
+        activityResumed = false
+        vpnGuardLastBlocked = null
+        vpnGuardHandler.removeCallbacks(vpnGuardRunnable)
         geckoController?.setHostActive(false)
         super.onPause()
     }
 
     override fun onDestroy() {
+        activityResumed = false
+        vpnGuardHandler.removeCallbacks(vpnGuardRunnable)
+        pendingGeckoPermissionCallback?.reject()
+        pendingGeckoPermissionCallback = null
         geckoController?.setHostActive(false)
         geckoController?.destroy()
         super.onDestroy()

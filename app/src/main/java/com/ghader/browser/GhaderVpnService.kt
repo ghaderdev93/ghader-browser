@@ -37,15 +37,19 @@ class GhaderVpnService : VpnService() {
         private const val NOTIFICATION_ID = 7401
         @Volatile var isActive: Boolean = false
             private set
+        @Volatile var isStarting: Boolean = false
+            private set
     }
 
     private var tunInterface: ParcelFileDescriptor? = null
     private var configFile: File? = null
     private var nativeStarted = false
+    // Serialize TUN/native-engine ownership across startup, revocation and teardown.
+    private val tunnelLock = Any()
     private val healthHandler = Handler(Looper.getMainLooper())
     private val healthCheck: Runnable = object : Runnable {
-        override fun run() {
-            if (tunInterface == null || stopRequested) return
+        override fun run() = synchronized(tunnelLock) {
+            if (tunInterface == null || stopRequested) return@synchronized
             val engineAlive = nativeStarted && runCatching { TProxyService.TProxyIsRunning() }.getOrDefault(false)
             isActive = engineAlive
             val preferences = getSharedPreferences("ghader_browser_settings", MODE_PRIVATE)
@@ -83,22 +87,40 @@ class GhaderVpnService : VpnService() {
 
         stopRequested = false
         startInProgress = true
-        startForegroundCompat("جارٍ تجهيز نفق SOCKS5")
-        Thread({
-            try {
-                startTunnel()
-            } finally {
-                startInProgress = false
-                if (stopRequested) {
-                    stopTunnel()
-                    stopSelf()
+        isStarting = true
+        try {
+            // Foreground promotion can throw (for example, if Android rejects the
+            // foreground-service type). Keep it inside the guarded startup path so
+            // the global startup flags can never remain stuck true.
+            startForegroundCompat("جارٍ تجهيز نفق SOCKS5")
+            Thread({
+                try {
+                    startTunnel()
+                } finally {
+                    startInProgress = false
+                    isStarting = false
+                    if (stopRequested) {
+                        stopTunnel()
+                        stopSelf()
+                    }
                 }
-            }
-        }, "ghader-vpn-start").apply { isDaemon = true; start() }
-        return START_STICKY
+            }, "ghader-vpn-start").apply { isDaemon = true; start() }
+        } catch (error: Throwable) {
+            startInProgress = false
+            isStarting = false
+            val message = error.message ?: error.javaClass.simpleName
+            getSharedPreferences("ghader_browser_settings", MODE_PRIVATE).edit()
+                .putBoolean("vpn_tunnel_active", false)
+                .putBoolean("vpn_tunnel_present", false)
+                .putString("vpn_tunnel_error", message)
+                .apply()
+            stopTunnel()
+            stopSelf()
+        }
+        return START_NOT_STICKY
     }
 
-    private fun startTunnel() {
+    private fun startTunnel() = synchronized(tunnelLock) {
         try {
             val profile = ProxyProfiles.active(this)
                 ?: throw IllegalStateException("لا يوجد ملف بروكسي نشط")
@@ -113,7 +135,7 @@ class GhaderVpnService : VpnService() {
             // Verify TCP reachability, SOCKS5 auth and remote-domain CONNECT before
             // installing the system route. The probe socket is explicitly protected.
             verifySocks5(profile)
-            if (stopRequested) return
+            if (stopRequested) return@synchronized
 
             val builder = Builder()
                 .setSession("Ghader Browser — SOCKS5")
@@ -174,6 +196,10 @@ class GhaderVpnService : VpnService() {
             val started = TProxyService.TProxyStartService(config.absolutePath, tunInterface!!.fd)
             if (!started) throw IllegalStateException("محرك Hev لم يبدأ نفق SOCKS5")
             nativeStarted = true
+            // Revocation/stop may arrive while the native engine is starting.
+            // stopRequested is volatile; the lock keeps teardown waiting until
+            // this startup path observes the request and releases the TUN safely.
+            if (stopRequested) throw IllegalStateException("تم طلب إيقاف VPN أثناء بدء المحرك")
 
             isActive = true
             getSharedPreferences("ghader_browser_settings", MODE_PRIVATE).edit()
@@ -313,7 +339,9 @@ class GhaderVpnService : VpnService() {
     }
 
     private fun stopTunnel() {
+        // Publish the stop request before waiting for startup to leave the lock.
         stopRequested = true
+        synchronized(tunnelLock) {
         healthHandler.removeCallbacks(healthCheck)
         if (nativeStarted || runCatching { TProxyService.TProxyIsRunning() }.getOrDefault(false)) {
             runCatching { TProxyService.TProxyStopService() }
@@ -336,6 +364,7 @@ class GhaderVpnService : VpnService() {
         } else {
             @Suppress("DEPRECATION")
             stopForeground(true)
+        }
         }
     }
 
