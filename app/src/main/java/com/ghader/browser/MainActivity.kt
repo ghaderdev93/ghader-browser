@@ -340,6 +340,9 @@ class MainActivity : Activity() {
             androidPermissionRequest = { permissions, callback -> requestGeckoAndroidPermissions(permissions, callback) },
             trackingProtectionProvider = {
                 getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean("tracking_protection_enabled", true)
+            },
+            javaScriptAllowedProvider = {
+                getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean("javascript_enabled", true)
             }
         ).also { controller ->
             controller.onActiveTabChanged = { tab ->
@@ -1536,6 +1539,7 @@ class MainActivity : Activity() {
         }
         val fingerprintOn = prefs.getBoolean("fingerprinting_protection", true)
         val trackingOn = prefs.getBoolean("tracking_protection_enabled", true)
+        val javaScriptOn = prefs.getBoolean("javascript_enabled", true)
         val gpcOn = prefs.getBoolean("gpc_enabled", true)
 
         val content = LinearLayout(this).apply {
@@ -1580,6 +1584,24 @@ class MainActivity : Activity() {
                 tab.session.settings.setUseTrackingProtection(enabled)
             }
             toast(if (enabled) "تم تشغيل حماية التتبع في GeckoView" else "تم إيقاف حماية التتبع")
+        }
+        info("JavaScript", if (javaScriptOn)
+            "مسموح للمواقع بتشغيل JavaScript. إيقافه قد يعطّل وظائف كثيرة في المواقع."
+            else "JavaScript محظور على التبويبات.")
+        val javaScriptSwitch = android.widget.Switch(this).apply {
+            text = "السماح بتشغيل JavaScript"
+            textSize = 14f
+            isChecked = javaScriptOn
+        }
+        content.addView(javaScriptSwitch, LinearLayout.LayoutParams(-1, -2).apply {
+            bottomMargin = dp(8)
+        })
+        javaScriptSwitch.setOnCheckedChangeListener { _, enabled ->
+            prefs.edit().putBoolean("javascript_enabled", enabled).apply()
+            geckoController?.allTabs?.forEach { tab ->
+                tab.session.settings.setAllowJavascript(enabled)
+            }
+            toast(if (enabled) "تم السماح بـ JavaScript" else "تم حظر JavaScript")
         }
         info("حالة اتصال المتصفح", proxyStatus)
         info("حماية بصمة المتصفح", if (fingerprintOn)
