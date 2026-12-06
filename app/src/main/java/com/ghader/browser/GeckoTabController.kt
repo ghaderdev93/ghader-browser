@@ -151,6 +151,37 @@ internal class GeckoTabController(
                 return GeckoResult.fromValue(null)
             }
         }
+        // Fail closed for every newly-created GeckoSession. Until the user-facing,
+        // per-site permission manager is connected, websites receive no device access.
+        // This covers geolocation, web notifications, camera and microphone requests.
+        session.permissionDelegate = object : GeckoSession.PermissionDelegate {
+            override fun onAndroidPermissionsRequest(
+                session: GeckoSession,
+                permissions: Array<String>?,
+                callback: GeckoSession.PermissionDelegate.Callback
+            ) {
+                callback.reject()
+            }
+
+            override fun onContentPermissionRequest(
+                session: GeckoSession,
+                permission: GeckoSession.PermissionDelegate.ContentPermission
+            ): GeckoResult<Int> {
+                return GeckoResult.fromValue(
+                    GeckoSession.PermissionDelegate.ContentPermission.VALUE_DENY
+                )
+            }
+
+            override fun onMediaPermissionRequest(
+                session: GeckoSession,
+                uri: String,
+                video: Array<GeckoSession.PermissionDelegate.MediaSource>?,
+                audio: Array<GeckoSession.PermissionDelegate.MediaSource>?,
+                callback: GeckoSession.PermissionDelegate.MediaCallback
+            ) {
+                callback.reject()
+            }
+        }
         session.open(runtime)
         tabs[tab.id] = tab
 
