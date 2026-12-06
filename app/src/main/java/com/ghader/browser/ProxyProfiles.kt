@@ -78,13 +78,19 @@ internal object ProxyProfiles {
 
     fun isRelayReady(): Boolean = activeRelay != null
 
-    fun save(context: Context, profile: ProxyProfile) {
+    fun save(context: Context, profile: ProxyProfile, previousName: String? = null) {
         val settings = preferences(context)
+        val currentActiveName = activeName(context)
         require(!(settings.getBoolean("vpn_tunnel_present", false) &&
-            activeName(context) == profile.name)) {
+            (currentActiveName == profile.name || currentActiveName == previousName))) {
             "أوقف نفق VPN قبل تعديل ملف البروكسي النشط"
         }
-        val profiles = load(context).filterNot { it.name == profile.name }.toMutableList()
+        val current = load(context)
+        require(current.none { it.name == profile.name && it.name != previousName }) {
+            "يوجد ملف بروكسي آخر بهذا الاسم؛ اختر اسماً مختلفاً"
+        }
+        val wasSelected = previousName != null && currentActiveName == previousName
+        val profiles = current.filterNot { it.name == profile.name || it.name == previousName }.toMutableList()
         profiles.add(profile)
         val array = JSONArray()
         profiles.forEach { p ->
@@ -92,6 +98,9 @@ internal object ProxyProfiles {
                 .put("type", p.type).put("username", p.username).put("password", p.password))
         }
         SecureStorage.putString(context, profileKey(context, STORE_KEY), array.toString())
+        if (wasSelected) {
+            settings.edit().putString(profileKey(context, ACTIVE_KEY), profile.name).apply()
+        }
     }
 
     fun delete(context: Context, profileName: String, callback: (String?) -> Unit) {
