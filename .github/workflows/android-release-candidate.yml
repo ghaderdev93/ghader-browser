@@ -1,6 +1,9 @@
 name: Ghader signed Android release candidate
 
 on:
+  push:
+    branches:
+      - fix/proxy-manager-controls
   workflow_dispatch:
     inputs:
       confirm_candidate_only:
@@ -18,7 +21,7 @@ permissions:
 jobs:
   signed-release-candidate:
     name: Build signed ARM64 validation candidate
-    if: ${{ inputs.confirm_candidate_only == 'yes' }}
+    if: ${{ github.event_name == 'push' || inputs.confirm_candidate_only == 'yes' }}
     runs-on: ubuntu-latest
     timeout-minutes: 50
     steps:
