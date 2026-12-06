@@ -974,6 +974,12 @@ class MainActivity : Activity() {
                 if (grantResults.isNotEmpty() && grantResults.all { it == PackageManager.PERMISSION_GRANTED }) callback.grant()
                 else callback.reject()
             }
+        } else if (requestCode == 7415) {
+            if (grantResults.firstOrNull() != PackageManager.PERMISSION_GRANTED) {
+                getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                    .putBoolean("permission_notifications_enabled", false).apply()
+                toast("لم يُمنح إذن إشعارات Android؛ بقيت إشعارات المواقع متوقفة")
+            }
         }
     }
 
@@ -1501,8 +1507,9 @@ class MainActivity : Activity() {
         parent.addView(global, LinearLayout.LayoutParams(-1, -2).apply {
             bottomMargin = dp(4)
         })
+        var siteSwitch: android.widget.Switch? = null
         if (host != null) {
-            val siteSwitch = android.widget.Switch(this).apply {
+            siteSwitch = android.widget.Switch(this).apply {
                 text = "السماح لهذا الموقع ($host)"
                 textSize = 12f
                 isChecked = prefs.getBoolean(sitePermissionKey(host, kind), false)
@@ -1511,19 +1518,23 @@ class MainActivity : Activity() {
             parent.addView(siteSwitch, LinearLayout.LayoutParams(-1, -2).apply {
                 bottomMargin = dp(8)
             })
-            global.setOnCheckedChangeListener { _, enabled ->
-                prefs.edit().putBoolean(globalKey, enabled).apply()
-                siteSwitch.isEnabled = enabled
-                if (!enabled) {
-                    siteSwitch.isChecked = false
-                    prefs.edit().putBoolean(sitePermissionKey(host, kind), false).apply()
-                }
-                geckoController?.reload()
-            }
-            siteSwitch.setOnCheckedChangeListener { _, enabled ->
+            siteSwitch?.setOnCheckedChangeListener { _, enabled ->
                 prefs.edit().putBoolean(sitePermissionKey(host, kind), enabled).apply()
                 geckoController?.reload()
             }
+        }
+        global.setOnCheckedChangeListener { _, enabled ->
+            prefs.edit().putBoolean(globalKey, enabled).apply()
+            siteSwitch?.isEnabled = enabled
+            if (!enabled && host != null) {
+                siteSwitch?.isChecked = false
+                prefs.edit().putBoolean(sitePermissionKey(host, kind), false).apply()
+            }
+            if (enabled && kind == "notifications" && Build.VERSION.SDK_INT >= 33 &&
+                checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 7415)
+            }
+            geckoController?.reload()
         }
     }
 
