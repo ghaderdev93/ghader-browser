@@ -758,8 +758,13 @@ class MainActivity : Activity() {
         geckoController?.stop()
         val preferences = getSharedPreferences(PREFS, MODE_PRIVATE)
         val tunnelPresent = preferences.getBoolean("vpn_tunnel_present", false) || GhaderVpnService.isActive || GhaderVpnService.isStarting
-        if (!tunnelPresent || ProxyProfiles.active(this)?.name == profile.name) {
+        if (!tunnelPresent) {
             activateVpnProfile(profile)
+            return
+        }
+        if (ProxyProfiles.active(this)?.name == profile.name) {
+            val tunnelReady = GhaderVpnService.isActive && preferences.getBoolean("vpn_tunnel_active", false)
+            toast(if (tunnelReady) "هذا البروكسي متصل بالفعل" else "نفق هذا البروكسي ما زال قائماً أو متوقف المحرك؛ أطفئه أولاً ثم أعد تشغيله")
             return
         }
         stopGhaderVpn()
