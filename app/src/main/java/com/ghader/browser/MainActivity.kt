@@ -538,7 +538,7 @@ class MainActivity : Activity() {
         proxyRequiredButUnavailable = true
         geckoController?.stop()
         val preferences = getSharedPreferences(PREFS, MODE_PRIVATE)
-        val tunnelPresent = preferences.getBoolean("vpn_tunnel_present", false) || GhaderVpnService.isActive
+        val tunnelPresent = preferences.getBoolean("vpn_tunnel_present", false) || GhaderVpnService.isActive || GhaderVpnService.isStarting
 
         fun finishSwitch() {
             if (!ProfileContexts.select(this, profileId)) {
@@ -580,7 +580,7 @@ class MainActivity : Activity() {
         val deadline = android.os.SystemClock.uptimeMillis() + 8_000
         val poll = object : Runnable {
             override fun run() {
-                val stillPresent = preferences.getBoolean("vpn_tunnel_present", false) || GhaderVpnService.isActive
+                val stillPresent = preferences.getBoolean("vpn_tunnel_present", false) || GhaderVpnService.isActive || GhaderVpnService.isStarting
                 if (!stillPresent) {
                     finishSwitch()
                 } else if (android.os.SystemClock.uptimeMillis() < deadline) {
@@ -757,7 +757,7 @@ class MainActivity : Activity() {
         proxyRequiredButUnavailable = true
         geckoController?.stop()
         val preferences = getSharedPreferences(PREFS, MODE_PRIVATE)
-        val tunnelPresent = preferences.getBoolean("vpn_tunnel_present", false) || GhaderVpnService.isActive
+        val tunnelPresent = preferences.getBoolean("vpn_tunnel_present", false) || GhaderVpnService.isActive || GhaderVpnService.isStarting
         if (!tunnelPresent || ProxyProfiles.active(this)?.name == profile.name) {
             activateVpnProfile(profile)
             return
@@ -767,7 +767,7 @@ class MainActivity : Activity() {
         val deadline = android.os.SystemClock.uptimeMillis() + 8_000
         val poll = object : Runnable {
             override fun run() {
-                val stillPresent = preferences.getBoolean("vpn_tunnel_present", false) || GhaderVpnService.isActive
+                val stillPresent = preferences.getBoolean("vpn_tunnel_present", false) || GhaderVpnService.isActive || GhaderVpnService.isStarting
                 if (!stillPresent) {
                     activateVpnProfile(profile)
                 } else if (android.os.SystemClock.uptimeMillis() < deadline) {
@@ -788,7 +788,7 @@ class MainActivity : Activity() {
         val poll = object : Runnable {
             override fun run() {
                 val present = getSharedPreferences(PREFS, MODE_PRIVATE)
-                    .getBoolean("vpn_tunnel_present", false) || GhaderVpnService.isActive
+                    .getBoolean("vpn_tunnel_present", false) || GhaderVpnService.isActive || GhaderVpnService.isStarting
                 if (!present) {
                     ProxyProfiles.disconnect(this@MainActivity) { error ->
                         if (error == null) {
