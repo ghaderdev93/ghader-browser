@@ -94,6 +94,42 @@ internal object ProxyProfiles {
         SecureStorage.putString(context, profileKey(context, STORE_KEY), array.toString())
     }
 
+    fun delete(context: Context, profileName: String, callback: (String?) -> Unit) {
+        val settings = preferences(context)
+        if (settings.getBoolean("vpn_tunnel_present", false)) {
+            callback("أوقف اتصال البروكسي أولاً قبل حذف ملفاته")
+            return
+        }
+        val remaining = load(context).filterNot { it.name == profileName }
+        if (remaining.size == load(context).size) {
+            callback("ملف البروكسي غير موجود")
+            return
+        }
+        val array = JSONArray()
+        remaining.forEach { p ->
+            array.put(JSONObject().put("name", p.name).put("host", p.host).put("port", p.port)
+                .put("type", p.type).put("username", p.username).put("password", p.password))
+        }
+        SecureStorage.putString(context, profileKey(context, STORE_KEY), array.toString())
+        if (activeName(context) == profileName) {
+            if (WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE)) {
+                ProxyController.getInstance().clearProxyOverride(proxyMainExecutor, Runnable {
+                    activeRelay?.close()
+                    activeRelay = null
+                    settings.edit().remove(profileKey(context, ACTIVE_KEY))
+                        .putBoolean(profileKey(context, REQUIRED_KEY), false).apply()
+                    callback(null)
+                })
+            } else {
+                activeRelay?.close()
+                activeRelay = null
+                settings.edit().remove(profileKey(context, ACTIVE_KEY))
+                    .putBoolean(profileKey(context, REQUIRED_KEY), false).apply()
+                callback(null)
+            }
+        } else callback(null)
+    }
+
     fun activate(context: Context, profile: ProxyProfile, callback: (String?) -> Unit) {
         val settings = preferences(context)
         val tunnelPresent = settings.getBoolean("vpn_tunnel_present", false)
