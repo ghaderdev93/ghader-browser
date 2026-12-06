@@ -35,11 +35,21 @@ internal object GhaderGeckoRuntime {
         }
         val fingerprintProtection = prefs.getBoolean("fingerprinting_protection", true)
         val globalPrivacyControl = prefs.getBoolean("gpc_enabled", true)
+        val isolateThirdPartyCookies = prefs.getBoolean("third_party_cookies_blocked", true)
         activeRuntime.settings.apply {
             setLocales(arrayOf(locale))
             setFingerprintingProtection(fingerprintProtection)
             setFingerprintingProtectionPrivateBrowsing(true)
             setGlobalPrivacyControl(globalPrivacyControl)
+            contentBlocking.setCookieBehavior(
+                if (isolateThirdPartyCookies)
+                    org.mozilla.geckoview.ContentBlocking.CookieBehavior.ACCEPT_FIRST_PARTY_AND_ISOLATE_OTHERS
+                else
+                    org.mozilla.geckoview.ContentBlocking.CookieBehavior.ACCEPT_ALL
+            )
+            contentBlocking.setCookieBehaviorPrivateMode(
+                org.mozilla.geckoview.ContentBlocking.CookieBehavior.ACCEPT_FIRST_PARTY_AND_ISOLATE_OTHERS
+            )
         }
     }
 }
