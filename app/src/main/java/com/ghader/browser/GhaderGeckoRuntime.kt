@@ -129,6 +129,7 @@ internal object GhaderGeckoRuntime {
             setFingerprintingProtection(fingerprintProtection)
             setFingerprintingProtectionPrivateBrowsing(true)
             setGlobalPrivacyControl(globalPrivacyControl)
+            setAllowInsecureConnections(org.mozilla.geckoview.GeckoRuntimeSettings.HTTPS_ONLY)
             contentBlocking.setCookieBehavior(
                 if (isolateThirdPartyCookies)
                     org.mozilla.geckoview.ContentBlocking.CookieBehavior.ACCEPT_FIRST_PARTY_AND_ISOLATE_OTHERS
