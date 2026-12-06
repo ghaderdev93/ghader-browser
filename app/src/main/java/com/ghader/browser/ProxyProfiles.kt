@@ -105,12 +105,21 @@ internal object ProxyProfiles {
 
     fun delete(context: Context, profileName: String, callback: (String?) -> Unit) {
         val settings = preferences(context)
-        if (settings.getBoolean("vpn_tunnel_present", false)) {
+        val selectedName = activeName(context)
+        if (settings.getBoolean("vpn_tunnel_present", false) || GhaderVpnService.isActive) {
             callback("أوقف اتصال البروكسي أولاً قبل حذف ملفاته")
             return
         }
-        val remaining = load(context).filterNot { it.name == profileName }
-        if (remaining.size == load(context).size) {
+        // A selected profile remains required while VPN permission/startup is pending
+        // or after a failed start. Do not remove it underneath the fail-closed state:
+        // the user must explicitly switch the proxy off before deleting that profile.
+        if (selectedName == profileName && isRequired(context)) {
+            callback("أطفئ البروكسي من مفتاح التشغيل أولاً، ثم احذف الملف")
+            return
+        }
+        val current = load(context)
+        val remaining = current.filterNot { it.name == profileName }
+        if (remaining.size == current.size) {
             callback("ملف البروكسي غير موجود")
             return
         }
