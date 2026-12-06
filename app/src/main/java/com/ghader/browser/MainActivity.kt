@@ -999,7 +999,7 @@ class MainActivity : Activity() {
                 }
                 val profile = ProxyProfile(n, h, p, "SOCKS5", username.text.toString(), password.text.toString())
                 try {
-                    ProxyProfiles.save(this, profile)
+                    ProxyProfiles.save(this, profile, existing?.name)
                     toast("تم حفظ ملف البروكسي. شغّله من مفتاح التشغيل عند الحاجة.")
                     dialog.dismiss()
                 } catch (error: IllegalArgumentException) {
