@@ -49,7 +49,7 @@ class GhaderVpnService : VpnService() {
     private val healthHandler = Handler(Looper.getMainLooper())
     private val healthCheck: Runnable = object : Runnable {
         override fun run() = synchronized(tunnelLock) {
-            if (tunInterface == null || stopRequested) return
+            if (tunInterface == null || stopRequested) return@synchronized
             val engineAlive = nativeStarted && runCatching { TProxyService.TProxyIsRunning() }.getOrDefault(false)
             isActive = engineAlive
             val preferences = getSharedPreferences("ghader_browser_settings", MODE_PRIVATE)
@@ -135,7 +135,7 @@ class GhaderVpnService : VpnService() {
             // Verify TCP reachability, SOCKS5 auth and remote-domain CONNECT before
             // installing the system route. The probe socket is explicitly protected.
             verifySocks5(profile)
-            if (stopRequested) return
+            if (stopRequested) return@synchronized
 
             val builder = Builder()
                 .setSession("Ghader Browser — SOCKS5")
