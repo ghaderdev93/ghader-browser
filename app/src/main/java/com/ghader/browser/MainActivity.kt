@@ -1439,6 +1439,7 @@ class MainActivity : Activity() {
         "site_permission_${ProfileContexts.activeId(this)}_${kind}_${host}"
 
     private fun isSitePermissionAllowed(url: String, kind: String): Boolean {
+        if (privateBrowsingEnabled) return false
         val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
         val globalKey = when (kind) {
             "location" -> "permission_location_enabled"
@@ -1512,8 +1513,8 @@ class MainActivity : Activity() {
             siteSwitch = android.widget.Switch(this).apply {
                 text = "السماح لهذا الموقع ($host)"
                 textSize = 12f
-                isChecked = prefs.getBoolean(sitePermissionKey(host, kind), false)
-                isEnabled = global.isChecked
+                isChecked = !privateBrowsingEnabled && prefs.getBoolean(sitePermissionKey(host, kind), false)
+                isEnabled = global.isChecked && !privateBrowsingEnabled
             }
             parent.addView(siteSwitch, LinearLayout.LayoutParams(-1, -2).apply {
                 bottomMargin = dp(8)
