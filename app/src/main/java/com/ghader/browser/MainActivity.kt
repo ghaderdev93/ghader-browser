@@ -1452,10 +1452,10 @@ class MainActivity : Activity() {
         val allowed = permissions.all { permission ->
             when (permission) {
                 Manifest.permission.ACCESS_FINE_LOCATION,
-                Manifest.permission.ACCESS_COARSE_LOCATION -> prefs.getBoolean("permission_location_enabled", false)
-                Manifest.permission.CAMERA -> prefs.getBoolean("permission_camera_enabled", false)
-                Manifest.permission.RECORD_AUDIO -> prefs.getBoolean("permission_microphone_enabled", false)
-                Manifest.permission.POST_NOTIFICATIONS -> prefs.getBoolean("permission_notifications_enabled", false)
+                Manifest.permission.ACCESS_COARSE_LOCATION -> isSitePermissionAllowed(current()?.url.orEmpty(), "location")
+                Manifest.permission.CAMERA -> isSitePermissionAllowed(current()?.url.orEmpty(), "camera")
+                Manifest.permission.RECORD_AUDIO -> isSitePermissionAllowed(current()?.url.orEmpty(), "microphone")
+                Manifest.permission.POST_NOTIFICATIONS -> isSitePermissionAllowed(current()?.url.orEmpty(), "notifications")
                 else -> false
             }
         }
