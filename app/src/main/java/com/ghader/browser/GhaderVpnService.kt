@@ -37,6 +37,8 @@ class GhaderVpnService : VpnService() {
         private const val NOTIFICATION_ID = 7401
         @Volatile var isActive: Boolean = false
             private set
+        @Volatile var isStarting: Boolean = false
+            private set
     }
 
     private var tunInterface: ParcelFileDescriptor? = null
@@ -83,12 +85,14 @@ class GhaderVpnService : VpnService() {
 
         stopRequested = false
         startInProgress = true
+        isStarting = true
         startForegroundCompat("جارٍ تجهيز نفق SOCKS5")
         Thread({
             try {
                 startTunnel()
             } finally {
                 startInProgress = false
+                isStarting = false
                 if (stopRequested) {
                     stopTunnel()
                     stopSelf()
