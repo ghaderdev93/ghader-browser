@@ -1428,23 +1428,71 @@ class MainActivity : Activity() {
     }
 
     private fun showSettings() {
-        val options = arrayOf(
-            "محرك البحث", "هوية الجهاز (User-Agent)", "حجم النص داخل المواقع", "لغة المتصفح",
-            "مدير البروكسي وإعداداته", "ملفات الأجهزة", "حذف بيانات التصفح", "الحماية والخصوصية", "حالة Ghader VPN"
-        ).map { uiText(it) }.toTypedArray()
-        AlertDialog.Builder(this).setTitle(uiText("إعدادات Ghader Browser")).setItems(options) { _, index ->
-            when (index) {
-                0 -> chooseSearchProvider()
-                1 -> chooseUserAgent()
-                2 -> chooseTextZoom()
-                3 -> chooseLanguage()
-                4 -> showProxyManager()
-                5 -> chooseDeviceProfile()
-                6 -> showClearDataDialog()
-                7 -> showProtection()
-                8 -> showVpnStatus()
+        lateinit var settingsDialog: AlertDialog
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(10), dp(16), dp(12))
+            setBackgroundColor(BG)
+        }
+        fun section(title: String) {
+            content.addView(label(title, 12f, MUTED, true).apply {
+                setPadding(dp(4), dp(12), dp(4), dp(7))
+            })
+        }
+        fun item(title: String, description: String, click: () -> Unit) {
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(15), dp(11), dp(15), dp(11))
+                background = rounded(WHITE, 14)
+                elevation = dp(1).toFloat()
+                isClickable = true
+                isFocusable = true
+                setOnClickListener {
+                    settingsDialog.dismiss()
+                    click()
+                }
             }
-        }.setNegativeButton("إغلاق", null).show()
+            card.addView(label(title, 14f, NAVY, true))
+            card.addView(label(description, 11f, MUTED).apply {
+                setPadding(0, dp(3), 0, 0)
+            })
+            content.addView(card, LinearLayout.LayoutParams(-1, -2).apply {
+                bottomMargin = dp(7)
+            })
+        }
+
+        content.addView(label("إعدادات Ghader Browser", 18f, NAVY, true).apply {
+            setPadding(dp(4), dp(4), dp(4), dp(2))
+        })
+        content.addView(label("تحكم بإعدادات المتصفح والاتصال", 12f, MUTED).apply {
+            setPadding(dp(4), 0, dp(4), dp(8))
+        })
+
+        section("التصفح والمظهر")
+        item("محرك البحث", "اختيار DuckDuckGo أو Bing أو Google") { chooseSearchProvider() }
+        item("لغة المتصفح", "العربية أو English أو لغة النظام") { chooseLanguage() }
+        item("حجم النص داخل المواقع", "تغيير حجم النص المعروض") { chooseTextZoom() }
+        item("وضع الهاتف أو سطح المكتب", "تطبيق User-Agent وViewport على التبويبات الجديدة") { chooseUserAgent() }
+
+        section("الخصوصية والأمان")
+        item("الحماية والخصوصية", "حماية البصمة وإشارة الخصوصية وفحوص الشبكة") { showProtection() }
+        item("مدير البروكسي", "إضافة وتعديل وحذف وتشغيل ملفات SOCKS5") { showProxyManager() }
+        item("حالة Ghader VPN", "عرض حالة النفق وآخر خطأ معروف") { showVpnStatus() }
+        item("ملفات الأجهزة", "عرض ما هو مدعوم فعلياً وحدود محاكاة الأجهزة") { chooseDeviceProfile() }
+
+        section("البيانات")
+        item("حذف بيانات التصفح", "مسح بيانات المواقع والسجل وملفات الارتباط") { showClearDataDialog() }
+
+        val scroll = ScrollView(this).apply { isFillViewport = true; addView(content) }
+        settingsDialog = AlertDialog.Builder(this)
+            .setView(scroll)
+            .setNegativeButton("إغلاق", null)
+            .create()
+        settingsDialog.show()
+        settingsDialog.window?.setLayout(
+            (resources.displayMetrics.widthPixels * 0.94f).toInt(),
+            dp(620).coerceAtMost((resources.displayMetrics.heightPixels * 0.82f).toInt())
+        )
     }
 
     private fun chooseSearchProvider() {
