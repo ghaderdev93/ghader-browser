@@ -632,13 +632,18 @@ class MainActivity : Activity() {
     private fun showProxyManager() {
         val profiles = ProxyProfiles.load(this)
         val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
-        val isOn = GhaderVpnService.isActive && prefs.getBoolean("vpn_tunnel_active", false)
+        val tunnelActive = GhaderVpnService.isActive && prefs.getBoolean("vpn_tunnel_active", false)
+        val proxyRequired = ProxyProfiles.isRequired(this)
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(18), dp(10), dp(18), dp(6))
         }
         val state = TextView(this).apply {
-            text = if (isOn) "متصل عبر البروكسي" else "الاتصال المباشر — البروكسي متوقف"
+            text = when {
+                tunnelActive -> "متصل عبر البروكسي"
+                proxyRequired -> "البروكسي مطلوب لكن النفق غير جاهز — التصفح محجوب"
+                else -> "الاتصال المباشر — البروكسي متوقف"
+            }
             textSize = 14f
             setPadding(0, 0, 0, dp(8))
         }
@@ -646,14 +651,18 @@ class MainActivity : Activity() {
         val toggle = android.widget.Switch(this).apply {
             text = "تشغيل البروكسي"
             textSize = 16f
-            isChecked = isOn
+            // Reflect the fail-closed required state, not just engine health.
+            isChecked = proxyRequired
         }
         panel.addView(toggle)
         toggle.setOnCheckedChangeListener { _, checked ->
             if (checked) {
                 val selected = ProxyProfiles.active(this)
                 if (selected != null) activateVpnProfileSafely(selected)
-                else if (profiles.isNotEmpty()) showProxyProfilePicker(profiles)
+                else if (profiles.isNotEmpty()) showProxyProfilePicker(profiles) {
+                    // Cancelling profile selection must restore the real saved mode.
+                    toggle.isChecked = ProxyProfiles.isRequired(this)
+                }
                 else {
                     toggle.isChecked = false
                     showProxyEditor(null)
@@ -696,11 +705,14 @@ class MainActivity : Activity() {
             .show()
     }
 
-    private fun showProxyProfilePicker(profiles: List<ProxyProfile>) {
-        AlertDialog.Builder(this).setTitle("اختر البروكسي للتشغيل")
+    private fun showProxyProfilePicker(profiles: List<ProxyProfile>, onCancel: () -> Unit = {}) {
+        val dialog = AlertDialog.Builder(this).setTitle("اختر البروكسي للتشغيل")
             .setItems(profiles.map { "${it.name} — ${it.host}:${it.port}" }.toTypedArray()) { _, index ->
                 activateVpnProfileSafely(profiles[index])
-            }.setNegativeButton("إلغاء", null).show()
+            }.setNegativeButton("إلغاء") { _, _ -> onCancel() }
+            .create()
+        dialog.setOnCancelListener { onCancel() }
+        dialog.show()
     }
 
     private fun showProxyProfileActions(profile: ProxyProfile) {
