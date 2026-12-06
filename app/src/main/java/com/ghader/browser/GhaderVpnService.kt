@@ -44,9 +44,11 @@ class GhaderVpnService : VpnService() {
     private var tunInterface: ParcelFileDescriptor? = null
     private var configFile: File? = null
     private var nativeStarted = false
+    // Serialize TUN/native-engine ownership across startup, revocation and teardown.
+    private val tunnelLock = Any()
     private val healthHandler = Handler(Looper.getMainLooper())
     private val healthCheck: Runnable = object : Runnable {
-        override fun run() {
+        override fun run() = synchronized(tunnelLock) {
             if (tunInterface == null || stopRequested) return
             val engineAlive = nativeStarted && runCatching { TProxyService.TProxyIsRunning() }.getOrDefault(false)
             isActive = engineAlive
@@ -118,7 +120,7 @@ class GhaderVpnService : VpnService() {
         return START_NOT_STICKY
     }
 
-    private fun startTunnel() {
+    private fun startTunnel() = synchronized(tunnelLock) {
         try {
             val profile = ProxyProfiles.active(this)
                 ?: throw IllegalStateException("لا يوجد ملف بروكسي نشط")
@@ -194,6 +196,10 @@ class GhaderVpnService : VpnService() {
             val started = TProxyService.TProxyStartService(config.absolutePath, tunInterface!!.fd)
             if (!started) throw IllegalStateException("محرك Hev لم يبدأ نفق SOCKS5")
             nativeStarted = true
+            // Revocation/stop may arrive while the native engine is starting.
+            // stopRequested is volatile; the lock keeps teardown waiting until
+            // this startup path observes the request and releases the TUN safely.
+            if (stopRequested) throw IllegalStateException("تم طلب إيقاف VPN أثناء بدء المحرك")
 
             isActive = true
             getSharedPreferences("ghader_browser_settings", MODE_PRIVATE).edit()
@@ -333,7 +339,9 @@ class GhaderVpnService : VpnService() {
     }
 
     private fun stopTunnel() {
+        // Publish the stop request before waiting for startup to leave the lock.
         stopRequested = true
+        synchronized(tunnelLock) {
         healthHandler.removeCallbacks(healthCheck)
         if (nativeStarted || runCatching { TProxyService.TProxyIsRunning() }.getOrDefault(false)) {
             runCatching { TProxyService.TProxyStopService() }
@@ -356,6 +364,7 @@ class GhaderVpnService : VpnService() {
         } else {
             @Suppress("DEPRECATION")
             stopForeground(true)
+        }
         }
     }
 
